@@ -1,8 +1,8 @@
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "pettyflow_ledger_v5";
-  var SESSION_KEY = "pettyflow_session_v1";
+  var STORAGE_KEY = "cashpilot_v1_data";
+  var SESSION_KEY = "cashpilot_v1_session";
 
   function isoDaysAgo(daysAgo) {
     var d = new Date();
@@ -13,42 +13,22 @@
   function createZeroState() {
     return {
       settings: {
-        companyName: "My Organization",
-        fundName: "Petty Cash Fund",
-        custodianName: "Sadham G",
-        approverName: "Rajesh Menon",
+        businessName: "My Business",
+        ownerName: "Sadham G",
         currencyCode: "INR",
         currencySymbol: "₹",
-        imprestLimit: 0,
-        openingFloat: 0,
-        lowBalancePct: 0,
-        approvalThreshold: 0
-      },
-      rules: {
-        strictImprest: true,
-        preventNegative: true,
-        uniqueVouchers: true,
-        detectSplit: true,
-        maxSingleTx: 0,
-        limitAction: "approval",
-        receiptThreshold: 0,
-        receiptAction: "flag",
-        autoApproveMax: 0,
-        voucherPrefix: "PCV",
-        taxRate: 0,
-        taxMode: "none",
-        pettyCashGl: "1010 - Petty Cash on Hand",
-        bankGl: "1000 - HDFC Operating Bank",
-        taxGl: "2210 - Input GST",
-        lockDate: ""
+        openingCash: 0,
+        fundLimit: 0,
+        approvalThreshold: 0,
+        receiptThreshold: 0
       },
       categories: [
-        { id: "cat_office", name: "Office Supplies", glCode: "6110", monthlyCap: 0 },
-        { id: "cat_travel", name: "Local Conveyance & Auto", glCode: "6210", monthlyCap: 0 },
-        { id: "cat_courier", name: "Postage & Courier", glCode: "6140", monthlyCap: 0 },
-        { id: "cat_meals", name: "Staff Tea & Refreshments", glCode: "6320", monthlyCap: 0 },
-        { id: "cat_repairs", name: "Office Maintenance", glCode: "6410", monthlyCap: 0 },
-        { id: "cat_misc", name: "Miscellaneous", glCode: "6900", monthlyCap: 0 }
+        { id: "cat_office", name: "Office Supplies" },
+        { id: "cat_travel", name: "Local Travel" },
+        { id: "cat_meals", name: "Tea & Snacks" },
+        { id: "cat_courier", name: "Courier & Postage" },
+        { id: "cat_repairs", name: "Repairs & Maintenance" },
+        { id: "cat_other", name: "Other" }
       ],
       transactions: []
     };
@@ -57,94 +37,79 @@
   function createSampleState() {
     return {
       settings: {
-        companyName: "Northstar India Pvt. Ltd.",
-        fundName: "HQ Petty Cash Imprest Fund",
-        custodianName: "Sadham G",
-        approverName: "Rajesh Menon",
+        businessName: "Northstar Traders",
+        ownerName: "Sadham G",
         currencyCode: "INR",
         currencySymbol: "₹",
-        imprestLimit: 50000,
-        openingFloat: 50000,
-        lowBalancePct: 25,
-        approvalThreshold: 3000
-      },
-      rules: {
-        strictImprest: true,
-        preventNegative: true,
-        uniqueVouchers: true,
-        detectSplit: true,
-        maxSingleTx: 5000,
-        limitAction: "approval",
-        receiptThreshold: 500,
-        receiptAction: "flag",
-        autoApproveMax: 3000,
-        voucherPrefix: "PCV",
-        taxRate: 18,
-        taxMode: "inclusive",
-        pettyCashGl: "1010 - Petty Cash on Hand",
-        bankGl: "1000 - HDFC Operating Bank",
-        taxGl: "2210 - Input GST",
-        lockDate: ""
+        openingCash: 10000,
+        fundLimit: 25000,
+        approvalThreshold: 2000,
+        receiptThreshold: 500
       },
       categories: [
-        { id: "cat_office", name: "Office Supplies", glCode: "6110", monthlyCap: 15000 },
-        { id: "cat_travel", name: "Local Conveyance & Auto", glCode: "6210", monthlyCap: 10000 },
-        { id: "cat_courier", name: "Postage & Courier", glCode: "6140", monthlyCap: 8000 },
-        { id: "cat_meals", name: "Staff Tea & Refreshments", glCode: "6320", monthlyCap: 12000 },
-        { id: "cat_repairs", name: "Office Maintenance", glCode: "6410", monthlyCap: 10000 },
-        { id: "cat_misc", name: "Miscellaneous", glCode: "6900", monthlyCap: 5000 }
+        { id: "cat_office", name: "Office Supplies" },
+        { id: "cat_travel", name: "Local Travel" },
+        { id: "cat_meals", name: "Tea & Snacks" },
+        { id: "cat_courier", name: "Courier & Postage" },
+        { id: "cat_repairs", name: "Repairs & Maintenance" },
+        { id: "cat_other", name: "Other" }
       ],
       transactions: [
         {
-          id: "tx_1001",
-          voucher: "PCV-2026-0001",
-          date: isoDaysAgo(14),
-          type: "expense",
-          payee: "Sadham G",
-          categoryId: "cat_office",
-          amount: 2450,
-          method: "Cash Drawer",
-          description: "A4 printer paper reams, files, and toner refill",
-          receiptName: "stationery_bill_882.pdf",
+          id: "tx_101",
+          date: isoDaysAgo(6),
+          type: "cash_in",
+          person: "Sadham G",
+          categoryId: "",
+          amount: 15000,
+          purpose: "Cash box top-up from bank",
+          receiptName: "",
           receiptData: "",
           status: "Approved",
           rejectionReason: "",
-          flags: [],
-          createdAt: isoDaysAgo(14) + "T10:15:00Z"
+          createdAt: isoDaysAgo(6) + "T10:00:00Z"
         },
         {
-          id: "tx_1002",
-          voucher: "PCV-2026-0002",
-          date: isoDaysAgo(9),
+          id: "tx_102",
+          date: isoDaysAgo(4),
           type: "expense",
-          payee: "Arjun Verma",
-          categoryId: "cat_courier",
-          amount: 1180,
-          method: "Cash Drawer",
-          description: "Signed vendor agreement courier to Mumbai branch",
-          receiptName: "dtdc_slip_441.jpg",
+          person: "Sadham G",
+          categoryId: "cat_office",
+          amount: 1250,
+          purpose: "Printer paper and pens",
+          receiptName: "stationery_bill.jpg",
           receiptData: "",
-          status: "Pending review",
+          status: "Approved",
           rejectionReason: "",
-          flags: [],
-          createdAt: isoDaysAgo(9) + "T14:20:00Z"
+          createdAt: isoDaysAgo(4) + "T11:30:00Z"
         },
         {
-          id: "tx_1003",
-          voucher: "PCV-2026-0003",
+          id: "tx_103",
           date: isoDaysAgo(2),
           type: "expense",
-          payee: "Sadham G",
-          categoryId: "cat_repairs",
-          amount: 5600,
-          method: "Cash Drawer",
-          description: "Reception LED panel & UPS battery replacement",
-          receiptName: "lakshmi_elec_302.pdf",
+          person: "Arjun",
+          categoryId: "cat_meals",
+          amount: 420,
+          purpose: "Evening tea & snacks for staff",
+          receiptName: "",
           receiptData: "",
-          status: "Pending approval",
+          status: "Approved",
           rejectionReason: "",
-          flags: ["Above approval threshold (₹3,000.00)"],
-          createdAt: isoDaysAgo(2) + "T15:05:00Z"
+          createdAt: isoDaysAgo(2) + "T17:15:00Z"
+        },
+        {
+          id: "tx_104",
+          date: isoDaysAgo(0),
+          type: "expense",
+          person: "Arjun",
+          categoryId: "cat_repairs",
+          amount: 3200,
+          purpose: "Shop shutter lock repair",
+          receiptName: "locksmith_receipt.pdf",
+          receiptData: "",
+          status: "Pending",
+          rejectionReason: "",
+          createdAt: isoDaysAgo(0) + "T12:10:00Z"
         }
       ]
     };
@@ -160,22 +125,11 @@
       }
       var parsed = JSON.parse(raw);
       var def = createZeroState();
-      var merged = {
+      return {
         settings: Object.assign({}, def.settings, parsed.settings || {}),
-        rules: Object.assign({}, def.rules, parsed.rules || {}),
         categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : def.categories,
         transactions: Array.isArray(parsed.transactions) ? parsed.transactions : def.transactions
       };
-      if (typeof merged.settings.approvalThreshold === "undefined") {
-        merged.settings.approvalThreshold = Number(merged.rules.autoApproveMax) || 0;
-      }
-      if (merged.settings.custodianName === "Sadhana K.") {
-        merged.settings.custodianName = "Sadham G";
-      }
-      merged.transactions.forEach(function (tx) {
-        if (tx.payee === "Sadhana K.") tx.payee = "Sadham G";
-      });
-      return merged;
     } catch (err) {
       return createZeroState();
     }
@@ -185,20 +139,14 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
-      // Ignore storage quota errors cleanly
+      // Ignore storage quota errors
     }
   }
 
   function loadSession() {
     try {
       var raw = localStorage.getItem(SESSION_KEY);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      if (parsed && parsed.name === "Sadhana K.") {
-        parsed.name = "Sadham G";
-        saveSession(parsed);
-      }
-      return parsed;
+      return raw ? JSON.parse(raw) : null;
     } catch (err) {
       return null;
     }
@@ -215,7 +163,6 @@
 
   global.PettyState = {
     createZeroState: createZeroState,
-    createDefaultState: createZeroState,
     createSampleState: createSampleState,
     loadState: loadState,
     saveState: saveState,
