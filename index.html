@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CashPilot — Petty Cash Management</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- SIGN IN SCREEN -->
+  <section id="authScreen" class="auth-screen" hidden>
+    <form id="signInForm" class="auth-card">
+      <div class="auth-brand">
+        <div class="cp-logo-box">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="6" width="20" height="14" rx="3"></rect>
+            <path d="M16 13h4"></path>
+            <circle cx="9" cy="11" r="3"></circle>
+          </svg>
+        </div>
+        <div>
+          <div class="cp-brand-title">Cash<span class="cp-blue">Pilot</span></div>
+          <div class="cp-brand-sub">Petty Cash Management</div>
+        </div>
+      </div>
+
+      <h1 class="auth-title">Sign in</h1>
+      <p class="auth-desc">Control Every Rupee. Track Every Expense.</p>
+
+      <div class="field">
+        <label for="signInName">Full Name</label>
+        <input type="text" id="signInName" placeholder="e.g., Sadham G" required />
+      </div>
+
+      <div class="field" style="margin-top:12px">
+        <label for="signInRole">Role</label>
+        <select id="signInRole">
+          <option value="Reviewer">Reviewer / Approver</option>
+          <option value="Submitter">Submitter / Custodian</option>
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-cp-primary btn-block" style="margin-top:18px">Sign in</button>
+    </form>
+  </section>
+
+  <!-- APP SHELL -->
+  <div id="appShell" class="app-shell" hidden>
+    <!-- Mobile Header -->
+    <header class="mobile-header no-print">
+      <button id="mobileMenuBtn" class="icon-btn" aria-label="Open menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+      <div class="cp-brand-inline">
+        <div class="cp-logo-box sm">₹</div>
+        <span class="cp-brand-title">Cash<span class="cp-blue">Pilot</span></span>
+      </div>
+      <button id="mobileAddBtn" class="btn btn-cp-primary btn-sm">+ Add</button>
+    </header>
+
+    <!-- CashPilot Left Sidebar -->
+    <aside id="sidebar" class="sidebar no-print">
+      <div class="sidebar-top">
+        <div class="cp-brand-inline">
+          <div class="cp-logo-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="6" width="20" height="14" rx="3"></rect>
+              <path d="M16 13h4"></path>
+              <text x="6.5" y="15" font-size="9" font-weight="700" fill="currentColor" stroke="none" class="brand-icon">₹</text>
+            </svg>
+          </div>
+          <div>
+            <div class="cp-brand-title">Cash<span class="cp-blue">Pilot</span></div>
+            <div class="cp-brand-sub">Petty Cash Management</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn mobile-only" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="nav-menu" aria-label="Primary Navigation">
+        <button class="nav-item active" data-view="dashboard">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button class="nav-item" data-view="add-transaction">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="5" width="20" height="14" rx="3"></rect>
+            <path d="M16 12h4"></path>
+          </svg>
+          <span>New transaction</span>
+        </button>
+
+        <button class="nav-item" data-view="transactions">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2 3 2V4a2 2 0 0 0-2-2z"></path>
+            <line x1="8" y1="8" x2="16" y2="8"></line>
+            <line x1="8" y1="12" x2="14" y2="12"></line>
+          </svg>
+          <span>Transactions</span>
+          <span class="nav-count" id="navTxCount">0</span>
+        </button>
+
+        <button class="nav-item" data-view="reports">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="20" x2="18" y2="10"></line>
+            <line x1="12" y1="20" x2="12" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="14"></line>
+          </svg>
+          <span>Reports</span>
+        </button>
+
+        <button class="nav-item" data-view="accounting-rules">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span>Accounting rules</span>
+          <span class="nav-count warn" id="pendingCountBadge" hidden>0</span>
+        </button>
+
+        <button class="nav-item" data-view="settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="cp-promo-card">
+          <div class="cp-promo-art" aria-hidden="true">
+            <svg width="78" height="64" viewBox="0 0 90 74" fill="none">
+              <rect x="24" y="6" width="44" height="54" rx="8" fill="#ffffff" stroke="#dbeafe" stroke-width="2"/>
+              <line x1="34" y1="20" x2="58" y2="20" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+              <line x1="34" y1="30" x2="54" y2="30" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+              <line x1="34" y1="40" x2="50" y2="40" stroke="#dbeafe" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="24" cy="40" r="15" fill="url(#cpCoin)"/>
+              <text x="24" y="45" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" class="brand-icon">₹</text>
+              <defs>
+                <linearGradient id="cpCoin" x1="9" y1="25" x2="39" y2="55" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#3b82f6"/>
+                  <stop offset="1" stop-color="#4f46e5"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="cp-promo-title">Control Every Rupee.</div>
+          <div class="cp-promo-sub">Track Every Expense.</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="content-column">
+      <main class="main-content">
+        <!-- CashPilot Top Greeting Header -->
+        <header class="cp-header no-print">
+          <div class="cp-greeting-left">
+            <div class="cp-avatar" id="userAvatar">S</div>
+            <div>
+              <div class="cp-hello" id="greetingTitle">Hello, Sadham G</div>
+              <div class="cp-org-sub" id="greetingSub">My Organization · Reviewer</div>
+            </div>
+          </div>
+
+          <div class="cp-header-actions">
+            <div class="search-pill desktop-only">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="search" id="globalSearchInput" placeholder="Search vouchers..." />
+            </div>
+            <button type="button" class="icon-circle-btn" title="Settings" data-nav="settings">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="signOutBtn">Sign out</button>
+          </div>
+        </header>
+
+        <!-- Sub-page heading (hidden on Home, shown on subpages) -->
+        <div id="subpageHeader" class="subpage-header no-print" hidden>
+          <h1 id="pageTitle" class="subpage-title">Dashboard</h1>
+          <button type="button" class="btn btn-outline btn-sm" data-nav="dashboard">&larr; Back to Home</button>
+        </div>
+
+        <div id="globalAlertArea" class="alert-stack no-print"></div>
+
+        <!-- VIEW: DASHBOARD (CashPilot Home) -->
+        <section id="view-dashboard" class="view active">
+          <!-- Pale-Blue Status Ribbon -->
+          <button type="button" class="cp-trial-ribbon no-print" id="homeStatusRibbon" data-nav="transactions">
+            <span class="cp-ribbon-left">
+              <span class="cp-ribbon-icon">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="8" r="6"></circle>
+                  <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path>
+                </svg>
+              </span>
+              <span id="homeRibbonText">Approval threshold: ₹0.00 · 0 pending review · 0 pending approval</span>
+            </span>
+            <span class="cp-chevron">&rsaquo;</span>
+          </button>
+
+          <!-- Blue-Violet Hero Balance Card -->
+          <div class="cp-hero-card">
+            <div>
+              <div class="cp-hero-label">Available cash</div>
+              <div class="cp-hero-amount tabular" id="heroAvailableCash">₹0.00</div>
+              <div class="cp-hero-sub" id="heroFundMeta">Fund Limit: ₹0.00 · Opening Float: ₹0.00</div>
+            </div>
+            <div class="cp-hero-actions">
+              <button type="button" class="btn cp-btn-white" id="quickAddTransactionBtn">+ New transaction</button>
+              <button type="button" class="btn cp-btn-glass" id="quickReplenishBtn">Replenish cash</button>
+            </div>
+          </div>
+
+          <!-- 3 Metric Cards (Received / Spent / Pending) -->
+          <div class="cp-metrics-row" id="dashboardKpis"></div>
+
+          <!-- Role & Quick Links Bar -->
+          <div class="cp-admin-bar">
+            <div class="cp-admin-text" id="adminBarText">You are signed in as Reviewer of this petty cash fund</div>
+            <div class="cp-admin-btns">
+              <button type="button" class="btn cp-btn-soft" data-nav="reports">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="18" y1="20" x2="18" y2="10"></line>
+                  <line x1="12" y1="20" x2="12" y2="4"></line>
+                  <line x1="6" y1="20" x2="6" y2="14"></line>
+                </svg>
+                <span>Reports &amp; CSV</span>
+              </button>
+              <button type="button" class="btn cp-btn-soft" data-nav="accounting-rules">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>Accounting rules</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Recent Expenses & Activity List -->
+          <div class="cp-recent-section">
+            <div class="cp-recent-head">
+              <h2 class="cp-section-title">Recent expenses</h2>
+              <div class="cp-recent-controls">
+                <div class="pill-tabs" id="homeTabBar" role="tablist">
+                  <button class="pill-tab active" data-home-tab="all">All</button>
+                  <button class="pill-tab" data-home-tab="Pending review">Pending review</button>
+                  <button class="pill-tab" data-home-tab="Pending approval">Pending approval</button>
+                  <button class="pill-tab" data-home-tab="Approved">Approved</button>
+                  <button class="pill-tab" data-home-tab="Rejected">Rejected</button>
+                </div>
+                <button type="button" class="cp-view-all" data-nav="transactions">View all &rsaquo;</button>
+              </div>
+            </div>
+            <div id="homeRecentList" class="cp-expense-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW: NEW TRANSACTION -->
+        <section id="view-add-transaction" class="view">
+          <div class="split-layout">
+            <form id="transactionForm" class="card" novalidate>
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-title" id="txFormTitle">New transaction</h2>
+                  <p class="card-subtitle">Enter purpose, amount, category, date, submitter, and receipt</p>
+                </div>
+                <span class="badge badge-neutral" id="txModeBadge">New Entry</span>
+              </div>
+
+              <input type="hidden" id="txEditId" />
+
+              <div class="type-selector" role="radiogroup" aria-label="Transaction Type">
+                <label class="type-pill">
+                  <input type="radio" name="txType" value="expense" checked />
+                  <span>Expense</span>
+                </label>
+                <label class="type-pill">
+                  <input type="radio" name="txType" value="replenishment" />
+                  <span>Replenishment</span>
+                </label>
+                <label class="type-pill">
+                  <input type="radio" name="txType" value="adjustment" />
+                  <span>Adjustment</span>
+                </label>
+              </div>
+
+              <div class="form-grid">
+                <div class="field full">
+                  <label for="txDescription">Purpose</label>
+                  <textarea id="txDescription" rows="2" placeholder="Enter business purpose for this transaction..." required></textarea>
+                </div>
+
+                <div class="field">
+                  <label for="txAmount">Amount (<span class="currency-code">INR</span>)</label>
+                  <input type="number" id="txAmount" step="0.01" min="0.01" placeholder="0.00" required />
+                  <span class="field-hint" id="txAmountHint"></span>
+                </div>
+
+                <div class="field" id="txCategoryField">
+                  <label for="txCategory">Category</label>
+                  <select id="txCategory"></select>
+                </div>
+
+                <div class="field">
+                  <label for="txDate">Date</label>
+                  <input type="date" id="txDate" required />
+                </div>
+
+                <div class="field">
+                  <label for="txPayee" id="txPayeeLabel">Submitter</label>
+                  <input type="text" id="txPayee" placeholder="Enter submitter name" required />
+                </div>
+
+                <div class="field">
+                  <label for="txVoucher">Voucher / Ref #</label>
+                  <input type="text" id="txVoucher" required />
+                  <span class="field-hint" id="txVoucherHint">Sequential voucher</span>
+                </div>
+
+                <div class="field">
+                  <label for="txMethod">Channel</label>
+                  <select id="txMethod">
+                    <option value="Cash Drawer">Cash Drawer</option>
+                    <option value="Custodian Advance">Custodian Advance</option>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Cheque">Cheque</option>
+                  </select>
+                </div>
+
+                <div class="field full">
+                  <label for="txReceipt">Receipt</label>
+                  <div class="upload-box">
+                    <input type="file" id="txReceipt" accept="image/*,.pdf" />
+                    <div class="upload-info">
+                      <span id="txReceiptStatus">No receipt attached</span>
+                      <button type="button" id="clearReceiptBtn" class="btn btn-outline btn-sm" hidden>Remove</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="txRoutingPreview" class="routing-preview"></div>
+              <div id="txRuleFeedback" class="rule-feedback" aria-live="polite"></div>
+
+              <div class="form-actions">
+                <button type="button" id="resetTxFormBtn" class="btn btn-outline">Clear</button>
+                <button type="submit" id="saveTxBtn" class="btn btn-cp-primary">Save transaction</button>
+              </div>
+            </form>
+
+            <div class="side-stack">
+              <div class="card">
+                <div class="card-head">
+                  <h3 class="card-title">Approval Routing</h3>
+                  <p class="card-subtitle">Automatic status based on approval threshold</p>
+                </div>
+                <div id="txGuardrailsList" class="guardrail-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head">
+                  <h3 class="card-title">Journal Preview</h3>
+                  <p class="card-subtitle">Double-entry impact once approved</p>
+                </div>
+                <div id="journalPreview" class="journal-preview"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: TRANSACTIONS -->
+        <section id="view-transactions" class="view">
+          <div class="card">
+            <div class="filter-bar">
+              <div class="filter-group grow">
+                <input type="search" id="txSearchInput" placeholder="Search voucher, submitter, purpose..." />
+              </div>
+              <div class="filter-group">
+                <select id="txTypeFilter">
+                  <option value="all">All Types</option>
+                  <option value="expense">Expenses</option>
+                  <option value="replenishment">Replenishments</option>
+                  <option value="adjustment">Adjustments</option>
+                </select>
+                <select id="txCategoryFilter">
+                  <option value="all">All Categories</option>
+                </select>
+                <select id="txStatusFilter">
+                  <option value="all">All Statuses</option>
+                  <option value="Pending review">Pending review</option>
+                  <option value="Pending approval">Pending approval</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+                <label class="checkbox-pill">
+                  <input type="checkbox" id="txMissingReceiptOnly" />
+                  <span>Missing Receipt</span>
+                </label>
+                <button id="exportLedgerCsvBtn" class="btn btn-outline btn-sm">Export CSV</button>
+              </div>
+            </div>
+
+            <div class="summary-strip" id="ledgerSummaryStrip"></div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Voucher</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Submitter &amp; Purpose</th>
+                    <th>Category</th>
+                    <th>Receipt</th>
+                    <th>Status</th>
+                    <th class="num">Amount</th>
+                    <th class="num">Approved Bal.</th>
+                    <th class="actions-col">Review</th>
+                  </tr>
+                </thead>
+                <tbody id="transactionsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: REPORTS -->
+        <section id="view-reports" class="view">
+          <div class="card report-toolbar no-print">
+            <div class="filter-group">
+              <label class="inline-label">From <input type="date" id="reportStartDate" /></label>
+              <label class="inline-label">To <input type="date" id="reportEndDate" /></label>
+              <button id="applyReportRangeBtn" class="btn btn-outline btn-sm">Apply</button>
+            </div>
+            <div class="filter-group">
+              <button id="exportReportCsvBtn" class="btn btn-outline btn-sm">Export CSV</button>
+              <button id="printReportBtn" class="btn btn-cp-primary btn-sm">Print / PDF</button>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Imprest Reconciliation</h2>
+                <p class="card-subtitle">Authorized float, approved spending, and expected balance</p>
+              </div>
+              <div id="imprestStatement" class="statement-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Category Summary</h2>
+                <p class="card-subtitle">Approved expenses by GL category</p>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>GL</th>
+                      <th class="num">Txns</th>
+                      <th class="num">Net</th>
+                      <th class="num">Tax</th>
+                      <th class="num">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="reportCategoryBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: ACCOUNTING RULES -->
+        <section id="view-accounting-rules" class="view">
+          <div class="guidance-grid">
+            <div class="card">
+              <h2 class="card-title">Reconciliation Guidance</h2>
+              <p class="card-subtitle" style="margin-bottom:10px">Standard imprest petty cash review procedure</p>
+              <ul class="guidance-list">
+                <li><strong>Imprest Formula:</strong> Authorized Fund Limit = Approved Cash on Hand + Pending Receipts + Replenishment Due.</li>
+                <li><strong>Approval Routing:</strong> Expenses under the approval threshold enter <em>Pending review</em>; expenses at or above the threshold require <em>Pending approval</em>.</li>
+                <li><strong>Approved Totals Only:</strong> Only <em>Approved</em> expenses reduce available balance and count toward spending totals; <em>Rejected</em> items are returned with a reason.</li>
+                <li><strong>Periodic Balancing:</strong> Reconcile physical drawer cash against Expected Cash on Hand in <em>Reports</em> before requesting a replenishment.</li>
+              </ul>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title">Receipt &amp; Compliance Guidance</h2>
+              <p class="card-subtitle" style="margin-bottom:10px">Supporting document and tax rules</p>
+              <ul class="guidance-list">
+                <li><strong>Receipt Attachment:</strong> Attach an itemized receipt image or PDF for every disbursement above your Receipt Threshold.</li>
+                <li><strong>Reviewer Verification:</strong> Reviewers must inspect the purpose, amount, submitter, and attached receipt before approving.</li>
+                <li><strong>Split-Payment Control:</strong> Multiple same-day expenses for the same submitter exceeding the single-transaction limit are flagged.</li>
+                <li><strong>Period Lock:</strong> Set a lock date below to prevent edits to closed accounting periods.</li>
+              </ul>
+            </div>
+          </div>
+
+          <form id="rulesForm" class="two-col-grid" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-title">Disbursement Controls</h2>
+                  <p class="card-subtitle">Limits, voucher checks, and balance safeguards</p>
+                </div>
+                <button type="submit" class="btn btn-cp-primary btn-sm">Save Rules</button>
+              </div>
+
+              <div class="rule-rows">
+                <div class="rule-item">
+                  <div>
+                    <div class="rule-title">Strict Imprest Mode</div>
+                    <div class="rule-desc">Caps top-ups at the Fund Limit.</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="ruleStrictImprest" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="rule-item">
+                  <div>
+                    <div class="rule-title">Prevent Negative Balance</div>
+                    <div class="rule-desc">Blocks expenses exceeding available cash.</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="rulePreventNegative" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="rule-item">
+                  <div>
+                    <div class="rule-title">Lock Sequential Vouchers</div>
+                    <div class="rule-desc">Prevents duplicate voucher numbers.</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="ruleUniqueVouchers" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="rule-item">
+                  <div>
+                    <div class="rule-title">Split-Transaction Detection</div>
+                    <div class="rule-desc">Flags same-day split expenses exceeding limit.</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" id="ruleDetectSplit" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="divider"></div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ruleMaxSingleTx">Max Single Tx Limit (<span class="currency-code">INR</span>)</label>
+                  <input type="number" id="ruleMaxSingleTx" step="0.01" min="0" />
+                </div>
+                <div class="field">
+                  <label for="ruleLimitAction">On Limit Breach</label>
+                  <select id="ruleLimitAction">
+                    <option value="approval">Flag for Review</option>
+                    <option value="block">Block Transaction</option>
+                    <option value="warn">Warn Only</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ruleReceiptThreshold">Receipt Above (<span class="currency-code">INR</span>)</label>
+                  <input type="number" id="ruleReceiptThreshold" step="0.01" min="0" />
+                </div>
+                <div class="field">
+                  <label for="ruleReceiptAction">On Missing Receipt</label>
+                  <select id="ruleReceiptAction">
+                    <option value="flag">Flag Exception</option>
+                    <option value="approval">Require Approval</option>
+                    <option value="block">Block Transaction</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="ruleAutoApproveMax">Approval Threshold (<span class="currency-code">INR</span>)</label>
+                  <input type="number" id="ruleAutoApproveMax" step="0.01" min="0" />
+                </div>
+                <div class="field">
+                  <label for="ruleVoucherPrefix">Voucher Prefix</label>
+                  <input type="text" id="ruleVoucherPrefix" maxlength="10" />
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Tax, GL Accounts &amp; Period Lock</h2>
+                <p class="card-subtitle">Chart of accounts mapping and tax calculation</p>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="ruleTaxRate">Tax / GST Rate (%)</label>
+                  <input type="number" id="ruleTaxRate" step="0.01" min="0" max="50" />
+                </div>
+                <div class="field">
+                  <label for="ruleTaxMode">Tax Mode</label>
+                  <select id="ruleTaxMode">
+                    <option value="inclusive">Tax Inclusive</option>
+                    <option value="none">No Tax Split</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="rulePettyCashGl">Petty Cash GL</label>
+                  <input type="text" id="rulePettyCashGl" />
+                </div>
+                <div class="field">
+                  <label for="ruleBankGl">Source Bank GL</label>
+                  <input type="text" id="ruleBankGl" />
+                </div>
+                <div class="field">
+                  <label for="ruleTaxGl">Input Tax GL</label>
+                  <input type="text" id="ruleTaxGl" />
+                </div>
+                <div class="field">
+                  <label for="ruleLockDate">Period Lock Date</label>
+                  <input type="date" id="ruleLockDate" />
+                </div>
+              </div>
+
+              <div class="divider"></div>
+              <h3 class="sub-heading">Policy Impact Audit</h3>
+              <div id="rulesImpactAudit" class="rules-audit-box"></div>
+            </div>
+          </form>
+        </section>
+
+        <!-- VIEW: SETTINGS -->
+        <section id="view-settings" class="view">
+          <div class="two-col-grid">
+            <form id="settingsForm" class="card">
+              <div class="card-head-row">
+                <div>
+                  <h2 class="card-title">Fund Settings</h2>
+                  <p class="card-subtitle">Set fund limit, currency, and approval threshold</p>
+                </div>
+                <button type="submit" class="btn btn-cp-primary btn-sm">Save Settings</button>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="setImprestLimit">Fund Limit (<span class="currency-code">INR</span>)</label>
+                  <input type="number" id="setImprestLimit" step="0.01" min="0" required />
+                </div>
+                <div class="field">
+                  <label for="setCurrency">Currency</label>
+                  <select id="setCurrency">
+                    <option value="INR|₹">INR (₹)</option>
+                    <option value="USD|$">USD ($)</option>
+                    <option value="KES|Ksh ">KES (Ksh)</option>
+                    <option value="EUR|€">EUR (€)</option>
+                    <option value="GBP|£">GBP (£)</option>
+                    <option value="CAD|C$">CAD (C$)</option>
+                    <option value="AUD|A$">AUD (A$)</option>
+                    <option value="SGD|S$">SGD (S$)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="setApprovalThreshold">Approval Threshold (<span class="currency-code">INR</span>)</label>
+                  <input type="number" id="setApprovalThreshold" step="0.01" min="0" required />
+                  <span class="field-hint">Expenses &ge; threshold require Pending approval</span>
+                </div>
+                <div class="field">
+                  <label for="setOpeningFloat">Opening Float</label>
+                  <input type="number" id="setOpeningFloat" step="0.01" min="0" required />
+                </div>
+                <div class="field">
+                  <label for="setCompanyName">Organization</label>
+                  <input type="text" id="setCompanyName" required />
+                </div>
+                <div class="field">
+                  <label for="setFundName">Fund Name</label>
+                  <input type="text" id="setFundName" required />
+                </div>
+                <div class="field">
+                  <label for="setCustodian">Custodian</label>
+                  <input type="text" id="setCustodian" required />
+                </div>
+                <div class="field">
+                  <label for="setApprover">Reviewer / Approver</label>
+                  <input type="text" id="setApprover" required />
+                </div>
+                <div class="field full">
+                  <label for="setLowBalancePct">Low Balance Alert (%)</label>
+                  <input type="number" id="setLowBalancePct" min="0" max="100" required />
+                </div>
+              </div>
+            </form>
+
+            <div class="card">
+              <div class="card-head">
+                <h2 class="card-title">Categories &amp; GL Codes</h2>
+                <p class="card-subtitle">Expense categories and monthly caps</p>
+              </div>
+
+              <form id="addCategoryForm" class="inline-form">
+                <input type="text" id="newCatName" placeholder="Category" required />
+                <input type="text" id="newCatGl" placeholder="GL Code" required />
+                <input type="number" id="newCatCap" placeholder="Cap (0=none)" min="0" step="1" />
+                <button type="submit" class="btn btn-outline btn-sm">Add</button>
+              </form>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>GL</th>
+                      <th class="num">Monthly Cap</th>
+                      <th class="actions-col"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="categoriesTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card full-span">
+              <div class="card-head">
+                <h2 class="card-title">Data &amp; Backups</h2>
+                <p class="card-subtitle">Export or restore local browser data</p>
+              </div>
+              <div class="data-actions-row">
+                <button type="button" id="exportBackupBtn" class="btn btn-outline">Download JSON Backup</button>
+                <label class="btn btn-outline file-btn">
+                  Restore JSON Backup
+                  <input type="file" id="importBackupInput" accept=".json" hidden />
+                </label>
+                <button type="button" id="loadSampleDataBtn" class="btn btn-outline">Load Demo Data</button>
+                <button type="button" id="clearAllDataBtn" class="btn btn-danger">Reset All to Zero</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reviewer & Voucher Modal -->
+  <div id="voucherModal" class="modal" hidden>
+    <div class="modal-backdrop" data-close-modal="voucherModal"></div>
+    <div class="modal-card">
+      <div class="modal-header no-print">
+        <h3>Transaction Review &amp; Voucher</h3>
+        <div class="modal-actions">
+          <button id="printVoucherBtn" class="btn btn-outline btn-sm">Print</button>
+          <button class="icon-btn" data-close-modal="voucherModal">&times;</button>
+        </div>
+      </div>
+      <div id="voucherModalBody" class="voucher-sheet"></div>
+      <div id="voucherReviewBar" class="review-action-bar no-print"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container no-print"></div>
+
+  <script src="js/state.js"></script>
+  <script src="js/accounting.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
