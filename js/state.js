@@ -1,8 +1,8 @@
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "cashpilot_v1_data";
-  var SESSION_KEY = "cashpilot_v1_session";
+  var STORAGE_KEY = "cashbook_v1_data";
+  var SESSION_KEY = "cashbook_v1_session";
 
   function isoDaysAgo(daysAgo) {
     var d = new Date();
@@ -13,11 +13,12 @@
   function createZeroState() {
     return {
       settings: {
-        businessName: "My Business",
+        businessName: "Business cashbook",
         ownerName: "Sadham G",
         currencyCode: "INR",
         currencySymbol: "₹",
         openingCash: 0,
+        openingSlice: 0,
         fundLimit: 0,
         approvalThreshold: 0,
         receiptThreshold: 0
@@ -37,11 +38,12 @@
   function createSampleState() {
     return {
       settings: {
-        businessName: "Northstar Traders",
+        businessName: "Business cashbook",
         ownerName: "Sadham G",
         currencyCode: "INR",
         currencySymbol: "₹",
         openingCash: 10000,
+        openingSlice: 5000,
         fundLimit: 25000,
         approvalThreshold: 2000,
         receiptThreshold: 500
@@ -57,22 +59,24 @@
       transactions: [
         {
           id: "tx_101",
-          date: isoDaysAgo(6),
+          date: isoDaysAgo(0),
           type: "cash_in",
+          channel: "Cash",
           person: "Sadham G",
           categoryId: "",
-          amount: 15000,
-          purpose: "Cash box top-up from bank",
+          amount: 5000,
+          purpose: "Morning cash box top-up",
           receiptName: "",
           receiptData: "",
           status: "Approved",
           rejectionReason: "",
-          createdAt: isoDaysAgo(6) + "T10:00:00Z"
+          createdAt: isoDaysAgo(0) + "T09:00:00Z"
         },
         {
           id: "tx_102",
-          date: isoDaysAgo(4),
+          date: isoDaysAgo(0),
           type: "expense",
+          channel: "Slice",
           person: "Sadham G",
           categoryId: "cat_office",
           amount: 1250,
@@ -81,35 +85,22 @@
           receiptData: "",
           status: "Approved",
           rejectionReason: "",
-          createdAt: isoDaysAgo(4) + "T11:30:00Z"
+          createdAt: isoDaysAgo(0) + "T11:30:00Z"
         },
         {
           id: "tx_103",
           date: isoDaysAgo(2),
           type: "expense",
+          channel: "Cash",
           person: "Arjun",
           categoryId: "cat_meals",
           amount: 420,
-          purpose: "Evening tea & snacks for staff",
+          purpose: "Evening tea & snacks",
           receiptName: "",
           receiptData: "",
           status: "Approved",
           rejectionReason: "",
           createdAt: isoDaysAgo(2) + "T17:15:00Z"
-        },
-        {
-          id: "tx_104",
-          date: isoDaysAgo(0),
-          type: "expense",
-          person: "Arjun",
-          categoryId: "cat_repairs",
-          amount: 3200,
-          purpose: "Shop shutter lock repair",
-          receiptName: "locksmith_receipt.pdf",
-          receiptData: "",
-          status: "Pending",
-          rejectionReason: "",
-          createdAt: isoDaysAgo(0) + "T12:10:00Z"
         }
       ]
     };

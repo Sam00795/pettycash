@@ -7,17 +7,7 @@
   var appState = State.loadState();
   var currentSession = State.loadSession();
   var currentView = "dashboard";
-  var homeTabFilter = "all";
   var pendingReceipt = { name: "", data: "" };
-
-  var VIEW_META = {
-    "dashboard": "Dashboard",
-    "add-transaction": "New transaction",
-    "transactions": "Transactions",
-    "reports": "Reports",
-    "accounting-rules": "Accounting rules",
-    "settings": "Settings"
-  };
 
   function $(id) {
     return document.getElementById(id);
@@ -61,19 +51,14 @@
   /* ---------------- Navigation ---------------- */
 
   function navigateTo(view) {
-    if (!VIEW_META[view]) return;
     currentView = view;
 
-    document.querySelectorAll(".nav-item").forEach(function (btn) {
+    document.querySelectorAll(".tab-btn").forEach(function (btn) {
       btn.classList.toggle("active", btn.getAttribute("data-view") === view);
     });
     document.querySelectorAll(".view").forEach(function (sec) {
       sec.classList.toggle("active", sec.id === "view-" + view);
     });
-
-    $("pageTitle").textContent = VIEW_META[view];
-    $("subpageHeader").hidden = (view === "dashboard");
-    $("sidebar").classList.remove("open");
 
     if (view === "add-transaction" && !$("txEditId").value) {
       prepareNewForm();
@@ -86,15 +71,11 @@
   function renderChrome() {
     var summary = Acc.computeSummary(appState);
     var s = appState.settings;
-
     var userName = (currentSession && currentSession.name) || s.ownerName || "Sadham G";
     var userRole = (currentSession && currentSession.role) || "Owner";
-    $("userAvatar").textContent = userName.trim().charAt(0).toUpperCase() || "S";
-    $("greetingTitle").textContent = "Hello, " + userName;
-    $("greetingSub").textContent = (s.businessName || "My Business") + " · " + userRole;
-    $("adminBarText").textContent = "Signed in as " + userName + " (" + userRole + ")";
 
-    $("navTxCount").textContent = String(appState.transactions.length);
+    $("utilityUserLabel").textContent = userName + " · " + userRole;
+    $("businessSubtitle").textContent = s.businessName || "Business cashbook";
 
     var pendingBadge = $("pendingCountBadge");
     if (summary.pendingCount > 0) {
@@ -107,13 +88,6 @@
     document.querySelectorAll(".currency-code").forEach(function (el) {
       el.textContent = s.currencyCode;
     });
-    document.querySelectorAll(".brand-icon").forEach(function (el) {
-      el.textContent = (s.currencySymbol || "₹").trim().charAt(0) || "₹";
-    });
-
-    $("homeRibbonText").textContent =
-      "Approval threshold: " + Acc.formatMoney(s.approvalThreshold, s) +
-      " · " + summary.pendingCount + " pending";
   }
 
   /* ---------------- Dashboard ---------------- */
@@ -122,88 +96,40 @@
     var summary = Acc.computeSummary(appState);
     var s = appState.settings;
 
-    $("heroAvailableCash").textContent = Acc.formatMoney(summary.availableCash, s);
-    $("heroFundMeta").textContent =
-      "Fund Limit: " + Acc.formatMoney(s.fundLimit, s) +
-      " · Starting Cash: " + Acc.formatMoney(s.openingCash, s);
+    $("dashTotalAvailable").textContent = Acc.formatMoney(summary.totalAvailable, s);
+    $("dashCashBalance").textContent = Acc.formatMoney(summary.cashBalance, s);
+    $("dashSliceBalance").textContent = Acc.formatMoney(summary.sliceBalance, s);
+    $("dashTodayIncome").textContent = Acc.formatMoney(summary.todayIncome, s);
+    $("dashTodayExpense").textContent = Acc.formatMoney(summary.todayExpense, s);
 
-    $("dashboardKpis").innerHTML = [
-      '<div class="cp-metric-card">' +
-        '<div class="cp-metric-icon blue">&#8601;</div>' +
-        '<div class="cp-metric-label">Received</div>' +
-        '<div class="cp-metric-value tabular">' + Acc.formatMoney(summary.totalCashIn, s) + '</div>' +
-        '<div class="cp-metric-sub">Starting cash &amp; top-ups</div>' +
-      '</div>',
-      '<div class="cp-metric-card">' +
-        '<div class="cp-metric-icon amber">&#8599;</div>' +
-        '<div class="cp-metric-label">Spent</div>' +
-        '<div class="cp-metric-value tabular">' + Acc.formatMoney(summary.totalSpent, s) + '</div>' +
-        '<div class="cp-metric-sub">Approved expenses</div>' +
-      '</div>',
-      '<div class="cp-metric-card">' +
-        '<div class="cp-metric-icon mint">&#8634;</div>' +
-        '<div class="cp-metric-label">Pending</div>' +
-        '<div class="cp-metric-value tabular">' + Acc.formatMoney(summary.pendingAmount, s) + '</div>' +
-        '<div class="cp-metric-sub">' + summary.pendingCount + ' awaiting approval</div>' +
-      '</div>'
-    ].join("");
-
-    renderHomeRecentList(summary.rows, s);
-  }
-
-  function renderHomeRecentList(rows, s) {
-    var q = ($("globalSearchInput").value || "").trim().toLowerCase();
-    var filtered = rows.filter(function (tx) {
-      if (homeTabFilter !== "all" && tx.status !== homeTabFilter) return false;
-      if (q) {
-        var hay = (tx.purpose + " " + tx.person + " " + (tx.rejectionReason || "")).toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
-    }).slice().reverse().slice(0, 8);
-
-    var wrap = $("homeRecentList");
-    if (!filtered.length) {
-      wrap.innerHTML = '<div class="empty-state">No expenses yet. Click <strong>+ Add expense</strong> to record one.</div>';
+    var latest = summary.rows.slice().reverse().slice(0, 6);
+    var listEl = $("latestTransactionsList");
+    if (!latest.length) {
+      listEl.innerHTML = '<div class="empty-state">No transactions yet. Add your first one.</div>';
       return;
     }
 
-    wrap.innerHTML = filtered.map(function (tx) {
+    listEl.innerHTML = latest.map(function (tx) {
       var cat = Acc.getCategory(appState, tx.categoryId);
-      var title = tx.type === "cash_in" ? "Cash added" : (cat ? cat.name : "Expense");
-      var iconCls = tx.type === "cash_in" ? "replenish" : "expense";
-      var iconSvg = tx.type === "cash_in"
-        ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>'
-        : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16l3-2 3 2 3-2 3 2 3-2 3 2V4a2 2 0 0 0-2-2z"></path><line x1="8" y1="8" x2="16" y2="8"></line><line x1="8" y1="12" x2="14" y2="12"></line></svg>';
-
+      var catLabel = tx.type === "cash_in" ? "Income" : (cat ? cat.name : "Expense");
       var sign = tx.type === "expense" ? "-" : "+";
-      var amtCls = sign === "+" ? "plus" : "minus";
-      var subLine = formatShortDate(tx.date) + " · " + tx.person + (tx.purpose ? " · " + tx.purpose : "");
+      var amtCls = tx.type === "expense" ? "expense-text" : "income-text";
+      var note = tx.date + " · " + tx.channel + " · " + tx.person;
       if (tx.status === "Rejected" && tx.rejectionReason) {
-        subLine += " · Rejected: " + tx.rejectionReason;
+        note += " · Rejected: " + tx.rejectionReason;
       }
 
-      return '<div class="cp-expense-row" data-view-detail="' + esc(tx.id) + '">' +
-        '<div class="cp-expense-left">' +
-          '<div class="cp-row-icon ' + iconCls + '">' + iconSvg + '</div>' +
-          '<div>' +
-            '<div class="cp-row-title">' + esc(title) + '</div>' +
-            '<div class="cp-row-sub">' + esc(subLine) + '</div>' +
-          '</div>' +
+      return '<div class="tx-row-card" data-view-detail="' + esc(tx.id) + '">' +
+        '<div>' +
+          '<div class="tx-row-title">' + esc(tx.purpose) + '</div>' +
+          '<div class="tx-row-sub">' + esc(catLabel + " · " + note) + '</div>' +
         '</div>' +
-        '<div class="cp-row-right">' +
-          '<span class="cp-row-amt ' + amtCls + '">' + sign + Acc.formatMoney(tx.amount, s) + '</span>' +
+        '<div class="tx-row-right">' +
+          '<span class="tx-row-amt ' + amtCls + '">' + sign + Acc.formatMoney(tx.amount, s) + '</span>' +
           renderStatusBadge(tx.status) +
         '</div>' +
       '</div>';
     }).join("");
-  }
-
-  function formatShortDate(isoDate) {
-    if (!isoDate) return "";
-    var d = new Date(isoDate + "T00:00:00");
-    if (isNaN(d.getTime())) return isoDate;
-    return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
   }
 
   function renderStatusBadge(status) {
@@ -212,7 +138,7 @@
     return '<span class="badge badge-danger">Rejected</span>';
   }
 
-  /* ---------------- New / Edit Transaction ---------------- */
+  /* ---------------- Add / Edit Transaction ---------------- */
 
   function populateCategorySelects() {
     var optionsHtml = appState.categories.map(function (c) {
@@ -224,7 +150,7 @@
 
   function prepareNewForm(presetType) {
     $("txEditId").value = "";
-    $("txFormTitle").textContent = "New transaction";
+    $("txFormTitle").textContent = "Add transaction";
     $("txModeBadge").textContent = "New";
     $("saveTxBtn").textContent = "Save transaction";
 
@@ -232,8 +158,9 @@
     var radio = document.querySelector('input[name="txType"][value="' + typeVal + '"]');
     if (radio) radio.checked = true;
 
-    $("txDescription").value = typeVal === "cash_in" ? "Cash box top-up" : "";
+    $("txChannel").value = "Cash";
     $("txAmount").value = "";
+    $("txDescription").value = "";
     $("txDate").value = new Date().toISOString().slice(0, 10);
     $("txPerson").value = (currentSession && currentSession.name) || appState.settings.ownerName || "";
 
@@ -257,8 +184,9 @@
     var radio = document.querySelector('input[name="txType"][value="' + tx.type + '"]');
     if (radio) radio.checked = true;
 
-    $("txDescription").value = tx.purpose || "";
+    $("txChannel").value = tx.channel === "Slice" ? "Slice" : "Cash";
     $("txAmount").value = Number(tx.amount).toFixed(2);
+    $("txDescription").value = tx.purpose || "";
     if (tx.categoryId) $("txCategory").value = tx.categoryId;
     $("txDate").value = tx.date;
     $("txPerson").value = tx.person || "";
@@ -276,15 +204,15 @@
   function syncFormType() {
     var t = getSelectedTxType();
     $("txCategoryField").style.display = t === "expense" ? "" : "none";
-    $("txPersonLabel").textContent = t === "expense" ? "Paid by / Staff" : "Added by";
+    $("txPersonLabel").textContent = t === "expense" ? "Staff / Paid by" : "Added by";
   }
 
   function updateReceiptUi() {
     if (pendingReceipt.name) {
-      $("txReceiptStatus").textContent = "Attached: " + pendingReceipt.name;
+      $("txReceiptStatus").textContent = pendingReceipt.name;
       $("clearReceiptBtn").hidden = false;
     } else {
-      $("txReceiptStatus").textContent = "No receipt attached";
+      $("txReceiptStatus").textContent = "No file";
       $("clearReceiptBtn").hidden = true;
     }
   }
@@ -292,6 +220,7 @@
   function readDraft() {
     return {
       type: getSelectedTxType(),
+      channel: $("txChannel").value,
       purpose: $("txDescription").value.trim(),
       amount: parseFloat($("txAmount").value) || 0,
       categoryId: $("txCategory").value,
@@ -316,7 +245,7 @@
     var editId = $("txEditId").value || null;
 
     if (!draft.purpose || draft.amount <= 0 || !draft.date || !draft.person) {
-      showToast("Please fill in purpose, amount, date, and name.", "error");
+      showToast("Please enter purpose, amount, date, and name.", "error");
       return;
     }
 
@@ -329,7 +258,7 @@
           status: evalRes.status,
           rejectionReason: ""
         });
-        showToast("Transaction updated.");
+        showToast("Updated.");
       }
     } else {
       appState.transactions.push(Object.assign({}, draft, {
@@ -338,7 +267,7 @@
         rejectionReason: "",
         createdAt: new Date().toISOString()
       }));
-      showToast(evalRes.status === "Pending" ? "Saved as Pending approval." : "Saved!");
+      showToast(evalRes.status === "Pending" ? "Saved as Pending approval." : "Transaction saved.");
     }
 
     persistAndRender();
@@ -350,17 +279,19 @@
   function getFilteredRows() {
     var summary = Acc.computeSummary(appState);
     var q = $("txSearchInput").value.trim().toLowerCase();
+    var chFilter = $("txChannelFilter").value;
     var typeFilter = $("txTypeFilter").value;
     var catFilter = $("txCategoryFilter").value;
     var statusFilter = $("txStatusFilter").value;
 
     return summary.rows.filter(function (tx) {
+      if (chFilter !== "all" && tx.channel !== chFilter) return false;
       if (typeFilter !== "all" && tx.type !== typeFilter) return false;
       if (catFilter !== "all" && tx.categoryId !== catFilter) return false;
       if (statusFilter !== "all" && tx.status !== statusFilter) return false;
       if (q) {
         var cat = Acc.getCategory(appState, tx.categoryId);
-        var hay = (tx.purpose + " " + tx.person + " " + (cat ? cat.name : "") + " " + (tx.rejectionReason || "")).toLowerCase();
+        var hay = (tx.purpose + " " + tx.person + " " + tx.channel + " " + (cat ? cat.name : "") + " " + (tx.rejectionReason || "")).toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -380,39 +311,33 @@
     });
 
     $("ledgerSummaryStrip").innerHTML =
-      '<span>Showing <strong>' + rows.length + '</strong> entries</span>' +
-      '<span>Approved Spent: <strong class="amt-expense tabular">' + Acc.formatMoney(spent, s) + '</strong></span>' +
-      '<span>Cash Added: <strong class="amt-replenish tabular">' + Acc.formatMoney(added, s) + '</strong></span>';
+      '<span>Showing <strong>' + rows.length + '</strong></span>' +
+      '<span>Income: <strong class="income-text">' + Acc.formatMoney(added, s) + '</strong></span>' +
+      '<span>Expense: <strong class="expense-text">' + Acc.formatMoney(spent, s) + '</strong></span>';
 
     var tbody = $("transactionsTableBody");
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">No transactions found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No transactions found.</td></tr>';
       return;
     }
 
     tbody.innerHTML = rows.map(function (tx) {
       var cat = Acc.getCategory(appState, tx.categoryId);
-      var catName = tx.type === "cash_in" ? "Cash Added" : (cat ? cat.name : "Other");
-      var typeLabel = tx.type === "expense" ? "Expense" : "Cash In";
-      var amtCls = tx.type === "expense" ? "amt-expense" : "amt-replenish";
+      var catName = tx.type === "cash_in" ? "Income" : (cat ? cat.name : "Other");
+      var amtCls = tx.type === "expense" ? "expense-text" : "income-text";
       var sign = tx.type === "expense" ? "-" : "+";
-      var receiptBadge = tx.receiptName
-        ? '<span class="badge badge-success" title="' + esc(tx.receiptName) + '">Yes</span>'
-        : '<span class="badge badge-neutral">No</span>';
       var reasonNote = tx.status === "Rejected" && tx.rejectionReason
-        ? '<div class="tx-sub" style="color:var(--rose-text)">Reason: ' + esc(tx.rejectionReason) + '</div>'
+        ? '<div class="tx-row-sub" style="color:var(--expense)">Reason: ' + esc(tx.rejectionReason) + '</div>'
         : '';
 
       return '<tr>' +
-        '<td class="tabular">' + esc(tx.date) + '</td>' +
-        '<td>' + esc(typeLabel) + '</td>' +
-        '<td><div class="tx-main">' + esc(tx.purpose) + '</div>' + reasonNote + '</td>' +
+        '<td>' + esc(tx.date) + '</td>' +
+        '<td>' + esc(tx.channel) + '</td>' +
+        '<td><div>' + esc(tx.purpose) + '</div>' + reasonNote + '</td>' +
         '<td>' + esc(catName) + '</td>' +
         '<td>' + esc(tx.person) + '</td>' +
-        '<td>' + receiptBadge + '</td>' +
         '<td>' + renderStatusBadge(tx.status) + '</td>' +
         '<td class="num ' + amtCls + '">' + sign + Acc.formatMoney(tx.amount, s) + '</td>' +
-        '<td class="num tabular"><strong>' + Acc.formatMoney(tx.runningBalance, s) + '</strong></td>' +
         '<td class="actions-col"><div class="row-actions">' +
           '<button class="action-chip" data-view-detail="' + esc(tx.id) + '">' + (tx.status === "Pending" ? "Review" : "View") + '</button>' +
           '<button class="action-chip" data-edit-tx="' + esc(tx.id) + '">Edit</button>' +
@@ -458,10 +383,11 @@
     });
 
     $("cashSummaryList").innerHTML = [
-      stmtRow("Starting Cash", Acc.formatMoney(s.openingCash, s)),
-      stmtRow("(+) Cash Added in Period", Acc.formatMoney(periodIn, s)),
-      stmtRow("(-) Approved Expenses in Period", "(" + Acc.formatMoney(periodOut, s) + ")"),
-      stmtRow("Current Available Cash", Acc.formatMoney(summary.availableCash, s), true),
+      stmtRow("Cash Balance", Acc.formatMoney(summary.cashBalance, s)),
+      stmtRow("Slice Balance", Acc.formatMoney(summary.sliceBalance, s)),
+      stmtRow("Period Income", Acc.formatMoney(periodIn, s)),
+      stmtRow("Period Expense", "(" + Acc.formatMoney(periodOut, s) + ")"),
+      stmtRow("Total Available", Acc.formatMoney(summary.totalAvailable, s), true),
       stmtRow("Pending Approval", Acc.formatMoney(summary.pendingAmount, s))
     ].join("");
 
@@ -483,11 +409,11 @@
       ? catRows.map(function (c) {
           return '<tr><td>' + esc(c.name) + '</td><td class="num">' + c.count + '</td><td class="num"><strong>' + Acc.formatMoney(c.total, s) + '</strong></td></tr>';
         }).join("")
-      : '<tr><td colspan="3" class="empty-state">No approved expenses in this date range.</td></tr>';
+      : '<tr><td colspan="3" class="empty-state">No approved expenses in this range.</td></tr>';
   }
 
   function stmtRow(label, val, isTotal) {
-    return '<div class="statement-row' + (isTotal ? " total" : "") + '"><span>' + esc(label) + '</span><span class="tabular">' + esc(val) + '</span></div>';
+    return '<div class="statement-row' + (isTotal ? " total" : "") + '"><span>' + esc(label) + '</span><span class="serif-num">' + esc(val) + '</span></div>';
   }
 
   /* ---------------- Accounting Rules & Settings ---------------- */
@@ -513,9 +439,10 @@
     $("setBusinessName").value = s.businessName;
     $("setOwnerName").value = s.ownerName;
     $("setCurrency").value = s.currencyCode + "|" + s.currencySymbol;
-    $("setOpeningCash").value = s.openingCash;
-    $("setFundLimit").value = s.fundLimit;
     $("setApprovalThreshold").value = s.approvalThreshold;
+    $("setOpeningCash").value = s.openingCash;
+    $("setOpeningSlice").value = s.openingSlice;
+    $("setFundLimit").value = s.fundLimit;
 
     $("categoriesTableBody").innerHTML = appState.categories.map(function (c) {
       return '<tr><td><strong>' + esc(c.name) + '</strong></td>' +
@@ -526,13 +453,14 @@
   function handleSettingsSubmit(e) {
     e.preventDefault();
     var curr = $("setCurrency").value.split("|");
-    appState.settings.businessName = $("setBusinessName").value.trim() || "My Business";
+    appState.settings.businessName = $("setBusinessName").value.trim() || "Business cashbook";
     appState.settings.ownerName = $("setOwnerName").value.trim() || "Sadham G";
     appState.settings.currencyCode = curr[0] || "INR";
     appState.settings.currencySymbol = curr[1] || "₹";
-    appState.settings.openingCash = Math.max(0, parseFloat($("setOpeningCash").value) || 0);
-    appState.settings.fundLimit = Math.max(0, parseFloat($("setFundLimit").value) || 0);
     appState.settings.approvalThreshold = Math.max(0, parseFloat($("setApprovalThreshold").value) || 0);
+    appState.settings.openingCash = Math.max(0, parseFloat($("setOpeningCash").value) || 0);
+    appState.settings.openingSlice = Math.max(0, parseFloat($("setOpeningSlice").value) || 0);
+    appState.settings.fundLimit = Math.max(0, parseFloat($("setFundLimit").value) || 0);
     persistAndRender();
     showToast("Settings saved.");
   }
@@ -558,31 +486,31 @@
 
     var receiptHtml = tx.receiptData && tx.receiptData.indexOf("data:image") === 0
       ? '<img src="' + tx.receiptData + '" alt="Receipt" class="receipt-preview-img" />'
-      : (tx.receiptName ? '<div style="margin-top:6px;font-size:12.5px">Receipt: <code>' + esc(tx.receiptName) + '</code></div>' : '<div style="margin-top:6px;font-size:12.5px;color:#64748b">No receipt attached</div>');
+      : (tx.receiptName ? '<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Receipt: ' + esc(tx.receiptName) + '</div>' : '<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">No receipt attached</div>');
 
     var rejectHtml = tx.status === "Rejected" && tx.rejectionReason
-      ? '<div class="alert alert-danger" style="margin-top:10px"><span><strong>Rejection Reason:</strong> ' + esc(tx.rejectionReason) + '</span></div>'
+      ? '<div class="alert alert-danger" style="margin-top:10px"><span><strong>Reason:</strong> ' + esc(tx.rejectionReason) + '</span></div>'
       : '';
 
     $("detailModalBody").innerHTML =
       '<div class="detail-grid">' +
-        '<div><span class="cp-metric-label">Status</span><div>' + renderStatusBadge(tx.status) + '</div></div>' +
-        '<div><span class="cp-metric-label">Amount</span><div class="tabular" style="font-size:18px;font-weight:700">' + Acc.formatMoney(tx.amount, s) + '</div></div>' +
-        '<div><span class="cp-metric-label">Category</span><div><strong>' + esc(tx.type === "cash_in" ? "Cash Added" : (cat ? cat.name : "Other")) + '</strong></div></div>' +
-        '<div><span class="cp-metric-label">Date</span><div><strong>' + esc(tx.date) + '</strong></div></div>' +
-        '<div><span class="cp-metric-label">Staff / Paid by</span><div><strong>' + esc(tx.person) + '</strong></div></div>' +
-        '<div><span class="cp-metric-label">Type</span><div><strong>' + esc(tx.type === "cash_in" ? "Cash Added" : "Expense") + '</strong></div></div>' +
+        '<div><div class="stat-label">Status</div><div>' + renderStatusBadge(tx.status) + '</div></div>' +
+        '<div><div class="stat-label">Amount</div><div class="serif-num" style="font-size:18px">' + Acc.formatMoney(tx.amount, s) + '</div></div>' +
+        '<div><div class="stat-label">Account</div><div><strong>' + esc(tx.channel || "Cash") + '</strong></div></div>' +
+        '<div><div class="stat-label">Date</div><div><strong>' + esc(tx.date) + '</strong></div></div>' +
+        '<div><div class="stat-label">Category</div><div><strong>' + esc(tx.type === "cash_in" ? "Income" : (cat ? cat.name : "Other")) + '</strong></div></div>' +
+        '<div><div class="stat-label">Staff</div><div><strong>' + esc(tx.person) + '</strong></div></div>' +
       '</div>' +
-      '<div><span class="cp-metric-label">Purpose</span><div style="font-weight:500">' + esc(tx.purpose) + '</div>' + receiptHtml + rejectHtml + '</div>';
+      '<div><div class="stat-label">Purpose</div><div>' + esc(tx.purpose) + '</div>' + receiptHtml + rejectHtml + '</div>';
 
     var bar = $("detailReviewBar");
     if (tx.status === "Pending") {
       bar.hidden = false;
       bar.innerHTML =
-        '<div class="reject-reason-box"><input type="text" id="modalRejectReason" placeholder="Reason for rejection (if rejecting)..." /></div>' +
+        '<input type="text" id="modalRejectReason" placeholder="Reason for rejection (if rejecting)..." />' +
         '<div class="review-btn-row">' +
           '<button type="button" class="btn btn-danger btn-sm" data-modal-reject="' + esc(tx.id) + '">Reject</button>' +
-          '<button type="button" class="btn btn-cp-primary btn-sm" data-modal-approve="' + esc(tx.id) + '">Approve</button>' +
+          '<button type="button" class="btn btn-accent btn-sm" data-modal-approve="' + esc(tx.id) + '">Approve</button>' +
         '</div>';
     } else {
       bar.hidden = true;
@@ -610,6 +538,19 @@
 
   /* ---------------- Events ---------------- */
 
+  function exportAllCsv() {
+    var summary = Acc.computeSummary(appState);
+    Acc.downloadCsv(
+      "petty_cash_export.csv",
+      ["Date", "Account", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Running Total", "Rejection Reason"],
+      summary.rows.slice().reverse().map(function (tx) {
+        var cat = Acc.getCategory(appState, tx.categoryId);
+        return [tx.date, tx.channel, tx.type, tx.purpose, cat ? cat.name : "Income", tx.person, tx.status, tx.delta, tx.runningBalance, tx.rejectionReason || ""];
+      })
+    );
+    showToast("Exported CSV.");
+  }
+
   function bindEvents() {
     $("signInForm").addEventListener("submit", function (e) {
       e.preventDefault();
@@ -620,7 +561,6 @@
       State.saveSession(currentSession);
       syncAuthVisibility();
       navigateTo("dashboard");
-      showToast("Signed in as " + name);
     });
 
     $("signOutBtn").addEventListener("click", function () {
@@ -629,6 +569,8 @@
       syncAuthVisibility();
     });
 
+    $("topExportBtn").addEventListener("click", exportAllCsv);
+
     document.querySelectorAll("[data-view]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         navigateTo(btn.getAttribute("data-view"));
@@ -636,19 +578,9 @@
     });
 
     document.body.addEventListener("click", function (e) {
-      var navTarget = e.target.closest("[data-nav]");
-      if (navTarget) {
-        navigateTo(navTarget.getAttribute("data-nav"));
-        return;
-      }
-
-      var tabBtn = e.target.closest("[data-home-tab]");
-      if (tabBtn) {
-        homeTabFilter = tabBtn.getAttribute("data-home-tab");
-        document.querySelectorAll("[data-home-tab]").forEach(function (b) {
-          b.classList.toggle("active", b === tabBtn);
-        });
-        renderDashboard();
+      var jump = e.target.closest("[data-view-jump]");
+      if (jump) {
+        navigateTo(jump.getAttribute("data-view-jump"));
         return;
       }
 
@@ -666,7 +598,7 @@
           txA.rejectionReason = "";
           $("detailModal").hidden = true;
           persistAndRender();
-          showToast("Approved expense.");
+          showToast("Approved.");
         }
         return;
       }
@@ -685,7 +617,7 @@
           txR.rejectionReason = reason;
           $("detailModal").hidden = true;
           persistAndRender();
-          showToast("Rejected expense.", "warn");
+          showToast("Rejected.", "warn");
         }
         return;
       }
@@ -727,20 +659,6 @@
       }
     });
 
-    $("mobileMenuBtn").addEventListener("click", function () { $("sidebar").classList.add("open"); });
-    $("closeSidebarBtn").addEventListener("click", function () { $("sidebar").classList.remove("open"); });
-    $("mobileAddBtn").addEventListener("click", function () { navigateTo("add-transaction"); prepareNewForm("expense"); });
-    $("quickAddTransactionBtn").addEventListener("click", function () { navigateTo("add-transaction"); prepareNewForm("expense"); });
-    $("quickAddCashBtn").addEventListener("click", function () { navigateTo("add-transaction"); prepareNewForm("cash_in"); });
-
-    $("globalSearchInput").addEventListener("input", function () {
-      if (currentView === "dashboard") renderDashboard();
-      else if (currentView === "transactions") {
-        $("txSearchInput").value = $("globalSearchInput").value;
-        renderTransactionsTable();
-      }
-    });
-
     document.querySelectorAll('input[name="txType"]').forEach(function (radio) {
       radio.addEventListener("change", function () {
         syncFormType();
@@ -748,7 +666,7 @@
       });
     });
 
-    ["txAmount", "txCategory", "txDescription"].forEach(function (id) {
+    ["txChannel", "txAmount", "txCategory", "txDescription"].forEach(function (id) {
       $(id).addEventListener("input", refreshEntryFeedback);
       $(id).addEventListener("change", refreshEntryFeedback);
     });
@@ -781,7 +699,7 @@
     $("resetTxFormBtn").addEventListener("click", function () { prepareNewForm("expense"); });
     $("transactionForm").addEventListener("submit", handleTransactionSubmit);
 
-    ["txSearchInput", "txTypeFilter", "txCategoryFilter", "txStatusFilter"].forEach(function (id) {
+    ["txSearchInput", "txChannelFilter", "txTypeFilter", "txCategoryFilter", "txStatusFilter"].forEach(function (id) {
       $(id).addEventListener("input", renderTransactionsTable);
       $(id).addEventListener("change", renderTransactionsTable);
     });
@@ -790,10 +708,10 @@
       var rows = getFilteredRows();
       Acc.downloadCsv(
         "petty_cash_transactions.csv",
-        ["Date", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Balance", "Receipt", "Rejection Reason"],
+        ["Date", "Account", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Running Total", "Rejection Reason"],
         rows.map(function (tx) {
           var cat = Acc.getCategory(appState, tx.categoryId);
-          return [tx.date, tx.type, tx.purpose, cat ? cat.name : "Cash Added", tx.person, tx.status, tx.delta, tx.runningBalance, tx.receiptName || "", tx.rejectionReason || ""];
+          return [tx.date, tx.channel, tx.type, tx.purpose, cat ? cat.name : "Income", tx.person, tx.status, tx.delta, tx.runningBalance, tx.rejectionReason || ""];
         })
       );
       showToast("Exported CSV.");
@@ -803,10 +721,10 @@
       var periodTx = Acc.sortChronological(getReportTransactions()).reverse();
       Acc.downloadCsv(
         "petty_cash_report.csv",
-        ["Date", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Rejection Reason"],
+        ["Date", "Account", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Rejection Reason"],
         periodTx.map(function (tx) {
           var cat = Acc.getCategory(appState, tx.categoryId);
-          return [tx.date, tx.type, tx.purpose, cat ? cat.name : "Cash Added", tx.person, tx.status, tx.amount, tx.rejectionReason || ""];
+          return [tx.date, tx.channel, tx.type, tx.purpose, cat ? cat.name : "Income", tx.person, tx.status, tx.amount, tx.rejectionReason || ""];
         })
       );
       showToast("Exported report CSV.");
@@ -823,7 +741,7 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = "cashpilot_backup_" + new Date().toISOString().slice(0, 10) + ".json";
+      a.download = "cashbook_backup_" + new Date().toISOString().slice(0, 10) + ".json";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
