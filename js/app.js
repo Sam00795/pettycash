@@ -7,7 +7,9 @@
   var appState = State.loadState();
   var currentSession = State.loadSession();
   var currentView = "dashboard";
-  var pendingReceipt = { name: "", data: "" };
+  var txPage = 1;
+  var PAGE_SIZE = 15;
+  var reportPreset = "today";
 
   function $(id) {
     return document.getElementById(id);
@@ -19,6 +21,14 @@
     });
   }
 
+  function isOwner() {
+    return !currentSession || currentSession.role === "Owner";
+  }
+
+  function currentActor() {
+    return (currentSession && currentSession.name) || appState.settings.ownerName || "Sadham G";
+  }
+
   function showToast(message, type) {
     var container = $("toastContainer");
     var el = document.createElement("div");
@@ -27,7 +37,18 @@
     container.appendChild(el);
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 3000);
+    }, 3400);
+  }
+
+  function logAudit(eventType, reason, txId) {
+    appState.auditEvents.push({
+      id: "aud_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      transactionId: txId || null,
+      eventType: eventType,
+      reason: reason || "",
+      actor: currentActor(),
+      createdAt: new Date().toISOString()
+    });
   }
 
   function persistAndRender() {
@@ -35,7 +56,7 @@
     renderAll();
   }
 
-  /* ---------------- Sign In / Session ---------------- */
+  /* ---------------- Auth & Role Guard ---------------- */
 
   function syncAuthVisibility() {
     var signedIn = Boolean(currentSession && currentSession.name);
@@ -60,8 +81,10 @@
       sec.classList.toggle("active", sec.id === "view-" + view);
     });
 
-    if (view === "add-transaction" && !$("txEditId").value) {
-      prepareNewForm();
+    if (view === "add-transaction") {
+      prepareAddForm();
+    } else if (view === "reports") {
+      applyReportPreset(reportPreset);
     }
     renderCurrentView();
   }
@@ -69,21 +92,11 @@
   /* ---------------- Chrome ---------------- */
 
   function renderChrome() {
-    var summary = Acc.computeSummary(appState);
     var s = appState.settings;
-    var userName = (currentSession && currentSession.name) || s.ownerName || "Sadham G";
-    var userRole = (currentSession && currentSession.role) || "Owner";
+    var role = (currentSession && currentSession.role) || "Owner";
 
-    $("utilityUserLabel").textContent = userName + " · " + userRole;
+    $("utilityUserLabel").textContent = currentActor() + " · " + role;
     $("businessSubtitle").textContent = s.businessName || "Business cashbook";
-
-    var pendingBadge = $("pendingCountBadge");
-    if (summary.pendingCount > 0) {
-      pendingBadge.hidden = false;
-      pendingBadge.textContent = String(summary.pendingCount);
-    } else {
-      pendingBadge.hidden = true;
-    }
 
     document.querySelectorAll(".currency-code").forEach(function (el) {
       el.textContent = s.currencyCode;
@@ -93,16 +106,30 @@
   /* ---------------- Dashboard ---------------- */
 
   function renderDashboard() {
-    var summary = Acc.computeSummary(appState);
+    var ledger = Acc.computeLedger(appState);
     var s = appState.settings;
 
-    $("dashTotalAvailable").textContent = Acc.formatMoney(summary.totalAvailable, s);
-    $("dashCashBalance").textContent = Acc.formatMoney(summary.cashBalance, s);
-    $("dashSliceBalance").textContent = Acc.formatMoney(summary.sliceBalance, s);
-    $("dashTodayIncome").textContent = Acc.formatMoney(summary.todayIncome, s);
-    $("dashTodayExpense").textContent = Acc.formatMoney(summary.todayExpense, s);
+    $("dashTotalAvailable").textContent = Acc.formatPaise(ledger.totalAvailablePaise, s);
 
-    var latest = summary.rows.slice().reverse().slice(0, 6);
+    var activeAccounts = appState.accounts.filter(function (a) { return a.isActive; });
+    $("dashAccountsGrid").innerHTML = activeAccounts.map(function (acc) {
+      var bal = ledger.balances[acc.id] || 0;
+      return '<div class="stat-card">' +
+        '<div class="stat-label">' + esc(acc.name) + '</div>' +
+        '<div class="stat-value serif-num">' + Acc.formatPaise(bal, s) + '</div>' +
+      '</div>';
+    }).join("");
+
+    $("dashTodayIncome").textContent = Acc.formatPaise(ledger.todayIncomePaise, s);
+    $("dashTodayExpense").textContent = Acc.formatPaise(ledger.todayExpensePaise, s);
+
+    var mtdNet = ledger.mtdIncomePaise - ledger.mtdExpensePaise;
+    $("dashMtdStrip").innerHTML =
+      '<span>Month-to-date income: <strong class="income-text">' + Acc.formatPaise(ledger.mtdIncomePaise, s) + '</strong></span>' +
+      '<span>Month-to-date expense: <strong class="expense-text">' + Acc.formatPaise(ledger.mtdExpensePaise, s) + '</strong></span>' +
+      '<span>Net operating: <strong>' + Acc.formatPaise(mtdNet, s) + '</strong></span>';
+
+    var latest = ledger.rows.slice().reverse().slice(0, 10);
     var listEl = $("latestTransactionsList");
     if (!latest.length) {
       listEl.innerHTML = '<div class="empty-state">No transactions yet. Add your first one.</div>';
@@ -110,90 +137,52 @@
     }
 
     listEl.innerHTML = latest.map(function (tx) {
-      var cat = Acc.getCategory(appState, tx.categoryId);
-      var catLabel = tx.type === "cash_in" ? "Income" : (cat ? cat.name : "Expense");
-      var sign = tx.type === "expense" ? "-" : "+";
-      var amtCls = tx.type === "expense" ? "expense-text" : "income-text";
-      var note = tx.date + " · " + tx.channel + " · " + tx.person;
-      if (tx.status === "Rejected" && tx.rejectionReason) {
-        note += " · Rejected: " + tx.rejectionReason;
-      }
+      var cat = tx.categoryId ? Acc.getCategory(appState, tx.categoryId) : null;
+      var accText = Acc.formatAccountNames(tx, appState);
+      var amtClass = tx.type === "income" || tx.type === "opening_balance"
+        ? "income-text"
+        : (tx.type === "expense" ? "expense-text" : "");
+      var sign = tx.type === "income" || tx.type === "opening_balance" ? "+" : (tx.type === "expense" ? "-" : "");
+      var badge = tx.isReversed
+        ? '<span class="badge badge-warn">Reversed</span>'
+        : (tx.type === "reversal" ? '<span class="badge badge-danger">Reversal</span>'
+        : (tx.type === "transfer" ? '<span class="badge badge-neutral">Transfer</span>' : ""));
 
       return '<div class="tx-row-card" data-view-detail="' + esc(tx.id) + '">' +
         '<div>' +
-          '<div class="tx-row-title">' + esc(tx.purpose) + '</div>' +
-          '<div class="tx-row-sub">' + esc(catLabel + " · " + note) + '</div>' +
+          '<div class="tx-row-title">' + esc(tx.description) + '</div>' +
+          '<div class="tx-row-sub">' + esc(tx.date + " · " + accText + (cat ? " · " + cat.name : "") + " · " + tx.createdBy) + '</div>' +
         '</div>' +
         '<div class="tx-row-right">' +
-          '<span class="tx-row-amt ' + amtCls + '">' + sign + Acc.formatMoney(tx.amount, s) + '</span>' +
-          renderStatusBadge(tx.status) +
+          '<span class="tx-row-amt ' + amtClass + '">' + sign + Acc.formatPaise(tx.amountPaise, s) + '</span>' +
+          badge +
         '</div>' +
       '</div>';
     }).join("");
   }
 
-  function renderStatusBadge(status) {
-    if (status === "Approved") return '<span class="badge badge-success">Approved</span>';
-    if (status === "Pending") return '<span class="badge badge-warn">Pending</span>';
-    return '<span class="badge badge-danger">Rejected</span>';
-  }
+  /* ---------------- Add Transaction ---------------- */
 
-  /* ---------------- Add / Edit Transaction ---------------- */
+  function populateAccountAndCategorySelects() {
+    var activeAccs = appState.accounts.filter(function (a) { return a.isActive; });
+    var accOptions = activeAccs.map(function (a) {
+      return '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>';
+    }).join("");
 
-  function populateCategorySelects() {
-    var optionsHtml = appState.categories.map(function (c) {
+    $("txFromAccount").innerHTML = accOptions;
+    $("txToAccount").innerHTML = accOptions;
+    if (activeAccs.length > 1) {
+      $("txToAccount").value = activeAccs[1].id;
+    }
+    $("openAccount").innerHTML = accOptions;
+    $("txAccountFilter").innerHTML = '<option value="all">All Accounts</option>' + accOptions;
+
+    var allCats = appState.categories.filter(function (c) { return c.isActive; });
+    $("txCategoryFilter").innerHTML = '<option value="all">All Categories</option>' + allCats.map(function (c) {
       return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
     }).join("");
-    $("txCategory").innerHTML = optionsHtml;
-    $("txCategoryFilter").innerHTML = '<option value="all">All Categories</option>' + optionsHtml;
-  }
 
-  function prepareNewForm(presetType) {
-    $("txEditId").value = "";
-    $("txFormTitle").textContent = "Add transaction";
-    $("txModeBadge").textContent = "New";
-    $("saveTxBtn").textContent = "Save transaction";
-
-    var typeVal = presetType || "expense";
-    var radio = document.querySelector('input[name="txType"][value="' + typeVal + '"]');
-    if (radio) radio.checked = true;
-
-    $("txChannel").value = "Cash";
-    $("txAmount").value = "";
-    $("txDescription").value = "";
-    $("txDate").value = new Date().toISOString().slice(0, 10);
-    $("txPerson").value = (currentSession && currentSession.name) || appState.settings.ownerName || "";
-
-    pendingReceipt = { name: "", data: "" };
-    $("txReceipt").value = "";
-    updateReceiptUi();
-    syncFormType();
-    refreshEntryFeedback();
-  }
-
-  function startEditTransaction(txId) {
-    var tx = appState.transactions.find(function (t) { return t.id === txId; });
-    if (!tx) return;
-
-    navigateTo("add-transaction");
-    $("txEditId").value = tx.id;
-    $("txFormTitle").textContent = "Edit transaction";
-    $("txModeBadge").textContent = "Editing";
-    $("saveTxBtn").textContent = "Update transaction";
-
-    var radio = document.querySelector('input[name="txType"][value="' + tx.type + '"]');
-    if (radio) radio.checked = true;
-
-    $("txChannel").value = tx.channel === "Slice" ? "Slice" : "Cash";
-    $("txAmount").value = Number(tx.amount).toFixed(2);
-    $("txDescription").value = tx.purpose || "";
-    if (tx.categoryId) $("txCategory").value = tx.categoryId;
-    $("txDate").value = tx.date;
-    $("txPerson").value = tx.person || "";
-    pendingReceipt = { name: tx.receiptName || "", data: tx.receiptData || "" };
-    updateReceiptUi();
-    syncFormType();
-    refreshEntryFeedback();
+    syncAddCategoryDropdown();
   }
 
   function getSelectedTxType() {
@@ -201,97 +190,140 @@
     return checked ? checked.value : "expense";
   }
 
-  function syncFormType() {
-    var t = getSelectedTxType();
-    $("txCategoryField").style.display = t === "expense" ? "" : "none";
-    $("txPersonLabel").textContent = t === "expense" ? "Staff / Paid by" : "Added by";
-  }
-
-  function updateReceiptUi() {
-    if (pendingReceipt.name) {
-      $("txReceiptStatus").textContent = pendingReceipt.name;
-      $("clearReceiptBtn").hidden = false;
-    } else {
-      $("txReceiptStatus").textContent = "No file";
-      $("clearReceiptBtn").hidden = true;
+  function syncAddCategoryDropdown() {
+    var type = getSelectedTxType();
+    if (type === "transfer") {
+      $("txCategoryField").style.display = "none";
+      $("txFromAccountField").style.display = "";
+      $("txToAccountField").style.display = "";
+      $("txFromAccountLabel").textContent = "From Account";
+      $("txToAccountLabel").textContent = "To Account";
+      return;
     }
+
+    $("txCategoryField").style.display = "";
+    if (type === "income") {
+      $("txFromAccountField").style.display = "none";
+      $("txToAccountField").style.display = "";
+      $("txToAccountLabel").textContent = "Destination Account";
+    } else {
+      $("txFromAccountField").style.display = "";
+      $("txToAccountField").style.display = "none";
+      $("txFromAccountLabel").textContent = "Source Account";
+    }
+
+    var filtered = appState.categories.filter(function (c) {
+      return c.isActive && c.kind === type;
+    });
+    $("txCategory").innerHTML = filtered.map(function (c) {
+      return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+    }).join("");
   }
 
-  function readDraft() {
+  function prepareAddForm() {
+    $("txAmount").value = "";
+    $("txDescription").value = "";
+    $("txCounterparty").value = "";
+    $("txReference").value = "";
+    $("txNotes").value = "";
+    $("txDate").value = State.todayIST();
+    syncAddCategoryDropdown();
+    refreshAddFeedback();
+  }
+
+  function buildDraftFromForm() {
+    var type = getSelectedTxType();
     return {
-      type: getSelectedTxType(),
-      channel: $("txChannel").value,
-      purpose: $("txDescription").value.trim(),
-      amount: parseFloat($("txAmount").value) || 0,
-      categoryId: $("txCategory").value,
+      type: type,
+      amountPaise: Acc.toPaise($("txAmount").value),
+      fromAccountId: (type === "expense" || type === "transfer") ? $("txFromAccount").value : null,
+      toAccountId: (type === "income" || type === "transfer") ? $("txToAccount").value : null,
+      categoryId: type === "transfer" ? null : $("txCategory").value,
       date: $("txDate").value,
-      person: $("txPerson").value.trim(),
-      receiptName: pendingReceipt.name,
-      receiptData: pendingReceipt.data
+      description: $("txDescription").value.trim(),
+      counterparty: $("txCounterparty").value.trim(),
+      reference: $("txReference").value.trim(),
+      notes: $("txNotes").value.trim()
     };
   }
 
-  function refreshEntryFeedback() {
-    var draft = readDraft();
-    var res = Acc.evaluateEntry(draft, appState);
-    $("txRuleFeedback").innerHTML = res.warnings.map(function (msg) {
-      return '<div class="alert alert-warning"><span>' + esc(msg) + '</span></div>';
-    }).join("");
+  function refreshAddFeedback() {
+    var draft = buildDraftFromForm();
+    if (draft.amountPaise <= 0 && !draft.description) {
+      $("txRuleFeedback").innerHTML = "";
+      return;
+    }
+    var res = Acc.validateTransaction(draft, appState);
+    var html = [];
+    res.errors.forEach(function (err) {
+      html.push('<div class="alert alert-danger"><span>' + esc(err) + '</span></div>');
+    });
+    res.warnings.forEach(function (w) {
+      html.push('<div class="alert alert-warning"><span>' + esc(w) + '</span></div>');
+    });
+    $("txRuleFeedback").innerHTML = html.join("");
   }
 
   function handleTransactionSubmit(e) {
     e.preventDefault();
-    var draft = readDraft();
-    var editId = $("txEditId").value || null;
+    var draft = buildDraftFromForm();
+    var res = Acc.validateTransaction(draft, appState);
 
-    if (!draft.purpose || draft.amount <= 0 || !draft.date || !draft.person) {
-      showToast("Please enter purpose, amount, date, and name.", "error");
+    if (res.errors.length) {
+      showToast(res.errors[0], "error");
+      refreshAddFeedback();
       return;
     }
 
-    var evalRes = Acc.evaluateEntry(draft, appState);
-
-    if (editId) {
-      var idx = appState.transactions.findIndex(function (t) { return t.id === editId; });
-      if (idx !== -1) {
-        appState.transactions[idx] = Object.assign({}, appState.transactions[idx], draft, {
-          status: evalRes.status,
-          rejectionReason: ""
-        });
-        showToast("Updated.");
-      }
-    } else {
-      appState.transactions.push(Object.assign({}, draft, {
-        id: "tx_" + Date.now(),
-        status: evalRes.status,
-        rejectionReason: "",
-        createdAt: new Date().toISOString()
-      }));
-      showToast(evalRes.status === "Pending" ? "Saved as Pending approval." : "Transaction saved.");
+    if (draft.type === "transfer") {
+      var fromAcc = Acc.getAccount(appState, draft.fromAccountId);
+      var toAcc = Acc.getAccount(appState, draft.toAccountId);
+      var msg = "Confirm transfer of " + Acc.formatPaise(draft.amountPaise, appState.settings) +
+        " from " + (fromAcc ? fromAcc.name : "?") + " to " + (toAcc ? toAcc.name : "?") + "?";
+      if (!confirm(msg)) return;
     }
 
+    var newTx = Object.assign({}, draft, {
+      id: "tx_" + Date.now(),
+      reversalOfId: null,
+      createdBy: currentActor(),
+      createdAt: new Date().toISOString()
+    });
+    appState.transactions.push(newTx);
+    logAudit("transaction_created", draft.type + ": " + draft.description, newTx.id);
     persistAndRender();
+
+    var ledger = Acc.computeLedger(appState);
+    var targetAccId = draft.toAccountId || draft.fromAccountId;
+    var targetAcc = Acc.getAccount(appState, targetAccId);
+    var balText = targetAcc
+      ? targetAcc.name + " balance: " + Acc.formatPaise(ledger.balances[targetAccId] || 0, appState.settings)
+      : "Total: " + Acc.formatPaise(ledger.totalAvailablePaise, appState.settings);
+
+    showToast("Saved! " + balText);
     navigateTo("dashboard");
   }
 
-  /* ---------------- Transactions Table ---------------- */
+  /* ---------------- Transactions History & Pagination ---------------- */
 
   function getFilteredRows() {
-    var summary = Acc.computeSummary(appState);
+    var ledger = Acc.computeLedger(appState);
     var q = $("txSearchInput").value.trim().toLowerCase();
-    var chFilter = $("txChannelFilter").value;
+    var start = $("txStartFilter").value;
+    var end = $("txEndFilter").value;
+    var accFilter = $("txAccountFilter").value;
     var typeFilter = $("txTypeFilter").value;
     var catFilter = $("txCategoryFilter").value;
-    var statusFilter = $("txStatusFilter").value;
 
-    return summary.rows.filter(function (tx) {
-      if (chFilter !== "all" && tx.channel !== chFilter) return false;
+    return ledger.rows.filter(function (tx) {
+      if (start && tx.date < start) return false;
+      if (end && tx.date > end) return false;
       if (typeFilter !== "all" && tx.type !== typeFilter) return false;
       if (catFilter !== "all" && tx.categoryId !== catFilter) return false;
-      if (statusFilter !== "all" && tx.status !== statusFilter) return false;
+      if (accFilter !== "all" && tx.fromAccountId !== accFilter && tx.toAccountId !== accFilter) return false;
       if (q) {
-        var cat = Acc.getCategory(appState, tx.categoryId);
-        var hay = (tx.purpose + " " + tx.person + " " + tx.channel + " " + (cat ? cat.name : "") + " " + (tx.rejectionReason || "")).toLowerCase();
+        var cat = tx.categoryId ? Acc.getCategory(appState, tx.categoryId) : null;
+        var hay = (tx.description + " " + (tx.reference || "") + " " + (tx.counterparty || "") + " " + (tx.notes || "") + " " + (cat ? cat.name : "")).toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -299,218 +331,289 @@
   }
 
   function renderTransactionsTable() {
-    var rows = getFilteredRows();
+    var allRows = getFilteredRows();
     var s = appState.settings;
+    var totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
+    if (txPage > totalPages) txPage = totalPages;
 
-    var spent = 0;
-    var added = 0;
-    rows.forEach(function (tx) {
-      if (tx.status !== "Approved") return;
-      if (tx.type === "expense") spent += Number(tx.amount);
-      else added += Number(tx.amount);
+    var startIdx = (txPage - 1) * PAGE_SIZE;
+    var pageRows = allRows.slice(startIdx, startIdx + PAGE_SIZE);
+
+    var incTotal = 0;
+    var expTotal = 0;
+    allRows.forEach(function (tx) {
+      if (tx.isReversed) return;
+      if (tx.type === "income") incTotal += tx.amountPaise;
+      else if (tx.type === "expense") expTotal += tx.amountPaise;
     });
 
     $("ledgerSummaryStrip").innerHTML =
-      '<span>Showing <strong>' + rows.length + '</strong></span>' +
-      '<span>Income: <strong class="income-text">' + Acc.formatMoney(added, s) + '</strong></span>' +
-      '<span>Expense: <strong class="expense-text">' + Acc.formatMoney(spent, s) + '</strong></span>';
+      '<span>Matching: <strong>' + allRows.length + '</strong></span>' +
+      '<span>Income: <strong class="income-text">' + Acc.formatPaise(incTotal, s) + '</strong></span>' +
+      '<span>Expenses: <strong class="expense-text">' + Acc.formatPaise(expTotal, s) + '</strong></span>';
 
     var tbody = $("transactionsTableBody");
-    if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No transactions found.</td></tr>';
-      return;
+    if (!pageRows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No transactions match your filters.</td></tr>';
+    } else {
+      tbody.innerHTML = pageRows.map(function (tx) {
+        var cat = tx.categoryId ? Acc.getCategory(appState, tx.categoryId) : null;
+        var accText = Acc.formatAccountNames(tx, appState);
+        var amtCls = tx.type === "income" || tx.type === "opening_balance"
+          ? "income-text"
+          : (tx.type === "expense" ? "expense-text" : "");
+        var sign = tx.type === "income" || tx.type === "opening_balance" ? "+" : (tx.type === "expense" ? "-" : "");
+        var revTag = tx.isReversed ? ' <span class="badge badge-warn">Reversed</span>' : '';
+
+        return '<tr>' +
+          '<td>' + esc(tx.date) + '</td>' +
+          '<td>' + esc(tx.type.replace("_", " ")) + revTag + '</td>' +
+          '<td>' + esc(accText) + '</td>' +
+          '<td><div>' + esc(tx.description) + '</div>' +
+            (tx.reference ? '<div class="tx-row-sub">Ref: ' + esc(tx.reference) + '</div>' : '') + '</td>' +
+          '<td>' + esc(cat ? cat.name : "—") + '</td>' +
+          '<td class="num ' + amtCls + '">' + sign + Acc.formatPaise(tx.amountPaise, s) + '</td>' +
+          '<td class="actions-col"><button class="action-chip" data-view-detail="' + esc(tx.id) + '">View</button></td>' +
+        '</tr>';
+      }).join("");
     }
 
-    tbody.innerHTML = rows.map(function (tx) {
-      var cat = Acc.getCategory(appState, tx.categoryId);
-      var catName = tx.type === "cash_in" ? "Income" : (cat ? cat.name : "Other");
-      var amtCls = tx.type === "expense" ? "expense-text" : "income-text";
-      var sign = tx.type === "expense" ? "-" : "+";
-      var reasonNote = tx.status === "Rejected" && tx.rejectionReason
-        ? '<div class="tx-row-sub" style="color:var(--expense)">Reason: ' + esc(tx.rejectionReason) + '</div>'
-        : '';
-
-      return '<tr>' +
-        '<td>' + esc(tx.date) + '</td>' +
-        '<td>' + esc(tx.channel) + '</td>' +
-        '<td><div>' + esc(tx.purpose) + '</div>' + reasonNote + '</td>' +
-        '<td>' + esc(catName) + '</td>' +
-        '<td>' + esc(tx.person) + '</td>' +
-        '<td>' + renderStatusBadge(tx.status) + '</td>' +
-        '<td class="num ' + amtCls + '">' + sign + Acc.formatMoney(tx.amount, s) + '</td>' +
-        '<td class="actions-col"><div class="row-actions">' +
-          '<button class="action-chip" data-view-detail="' + esc(tx.id) + '">' + (tx.status === "Pending" ? "Review" : "View") + '</button>' +
-          '<button class="action-chip" data-edit-tx="' + esc(tx.id) + '">Edit</button>' +
-          '<button class="action-chip danger" data-delete-tx="' + esc(tx.id) + '">Del</button>' +
-        '</div></td>' +
-      '</tr>';
-    }).join("");
+    $("txPaginationBar").innerHTML =
+      '<span>Page ' + txPage + ' of ' + totalPages + '</span>' +
+      '<div class="filter-group">' +
+        '<button type="button" class="btn btn-outline btn-sm" id="prevPageBtn"' + (txPage <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" id="nextPageBtn"' + (txPage >= totalPages ? ' disabled' : '') + '>Next</button>' +
+      '</div>';
   }
 
   /* ---------------- Reports ---------------- */
 
-  function ensureReportDates() {
-    if (!$("reportStartDate").value || !$("reportEndDate").value) {
-      var now = new Date();
-      var start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      $("reportStartDate").value = start.toISOString().slice(0, 10);
-      $("reportEndDate").value = now.toISOString().slice(0, 10);
+  function applyReportPreset(preset) {
+    reportPreset = preset;
+    document.querySelectorAll("[data-report-preset]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-report-preset") === preset);
+    });
+
+    var today = State.todayIST();
+    if (preset === "today") {
+      $("reportStartDate").value = today;
+      $("reportEndDate").value = today;
+    } else if (preset === "week") {
+      var d = new Date(today + "T00:00:00+05:30");
+      var day = d.getDay(); // 0=Sun
+      var diff = day === 0 ? 6 : day - 1;
+      d.setDate(d.getDate() - diff);
+      $("reportStartDate").value = d.toISOString().slice(0, 10);
+      $("reportEndDate").value = today;
+    } else if (preset === "month") {
+      $("reportStartDate").value = today.slice(0, 7) + "-01";
+      $("reportEndDate").value = today;
     }
   }
 
-  function getReportTransactions() {
-    ensureReportDates();
+  function getReportRows() {
+    var ledger = Acc.computeLedger(appState);
     var start = $("reportStartDate").value;
     var end = $("reportEndDate").value;
-    return appState.transactions.filter(function (t) {
-      if (start && t.date < start) return false;
-      if (end && t.date > end) return false;
+    var onlyExpenses = $("reportOnlyExpenses").checked;
+
+    return ledger.rows.filter(function (tx) {
+      if (start && tx.date < start) return false;
+      if (end && tx.date > end) return false;
+      if (onlyExpenses && tx.type !== "expense") return false;
       return true;
     });
   }
 
   function renderReports() {
     var s = appState.settings;
-    var periodTx = getReportTransactions();
-    var summary = Acc.computeSummary(appState);
+    var ledger = Acc.computeLedger(appState);
+    var rows = getReportRows();
+    var onlyExpenses = $("reportOnlyExpenses").checked;
 
-    var periodIn = 0;
-    var periodOut = 0;
-    periodTx.forEach(function (t) {
-      if (t.status !== "Approved") return;
-      if (t.type === "expense") periodOut += Number(t.amount);
-      else periodIn += Number(t.amount);
-    });
-
-    $("cashSummaryList").innerHTML = [
-      stmtRow("Cash Balance", Acc.formatMoney(summary.cashBalance, s)),
-      stmtRow("Slice Balance", Acc.formatMoney(summary.sliceBalance, s)),
-      stmtRow("Period Income", Acc.formatMoney(periodIn, s)),
-      stmtRow("Period Expense", "(" + Acc.formatMoney(periodOut, s) + ")"),
-      stmtRow("Total Available", Acc.formatMoney(summary.totalAvailable, s), true),
-      stmtRow("Pending Approval", Acc.formatMoney(summary.pendingAmount, s))
-    ].join("");
+    // Income & Expense reports exclude transfers, opening balances, reversals, and reversed originals
+    var incPaise = 0;
+    var expPaise = 0;
+    var frameSpendPaise = 0;
+    var courierSpendPaise = 0;
+    var orderCollPaise = 0;
 
     var catAgg = {};
-    appState.categories.forEach(function (c) {
-      catAgg[c.id] = { name: c.name, count: 0, total: 0 };
+    rows.forEach(function (tx) {
+      if (tx.isReversed || tx.type === "transfer" || tx.type === "reversal" || tx.type === "opening_balance") return;
+      if (tx.type === "income") {
+        incPaise += tx.amountPaise;
+      } else if (tx.type === "expense") {
+        expPaise += tx.amountPaise;
+      }
+
+      var cat = tx.categoryId ? Acc.getCategory(appState, tx.categoryId) : null;
+      var catName = cat ? cat.name : "Other";
+      var key = tx.categoryId || "_other";
+      if (!catAgg[key]) catAgg[key] = { name: catName, kind: tx.type, count: 0, totalPaise: 0 };
+      catAgg[key].count += 1;
+      catAgg[key].totalPaise += tx.amountPaise;
+
+      if (tx.type === "expense" && catName.toLowerCase().indexOf("gemini") !== -1) frameSpendPaise += tx.amountPaise;
+      if (tx.type === "expense" && (catName.toLowerCase().indexOf("courier") !== -1 || catName.toLowerCase().indexOf("india post") !== -1)) {
+        courierSpendPaise += tx.amountPaise;
+      }
+      if (tx.type === "income" && catName.toLowerCase().indexOf("order") !== -1) orderCollPaise += tx.amountPaise;
     });
 
-    periodTx.forEach(function (t) {
-      if (t.type !== "expense" || t.status !== "Approved") return;
-      var bucket = catAgg[t.categoryId] || { name: "Other", count: 0, total: 0 };
-      catAgg[t.categoryId || "_other"] = bucket;
-      bucket.count += 1;
-      bucket.total = Acc.round2(bucket.total + Number(t.amount));
-    });
+    var netOperating = incPaise - expPaise;
+    $("cashSummaryList").innerHTML = [
+      onlyExpenses ? "" : stmtRow("Income (excl. transfers & reversals)", Acc.formatPaise(incPaise, s)),
+      stmtRow("Expenses (excl. transfers & reversals)", Acc.formatPaise(expPaise, s)),
+      onlyExpenses ? "" : stmtRow("Net Operating Movement", Acc.formatPaise(netOperating, s), true)
+    ].join("");
 
-    var catRows = Object.keys(catAgg).map(function (k) { return catAgg[k]; }).filter(function (c) { return c.count > 0; });
-    $("reportCategoryBody").innerHTML = catRows.length
-      ? catRows.map(function (c) {
-          return '<tr><td>' + esc(c.name) + '</td><td class="num">' + c.count + '</td><td class="num"><strong>' + Acc.formatMoney(c.total, s) + '</strong></td></tr>';
+    var quickRows = [
+      stmtRow("Gemini / Frames Spend", Acc.formatPaise(frameSpendPaise, s)),
+      stmtRow("Courier / India Post Spend", Acc.formatPaise(courierSpendPaise, s)),
+      onlyExpenses ? "" : stmtRow("Order Collections", Acc.formatPaise(orderCollPaise, s))
+    ];
+    appState.accounts.filter(function (a) { return a.isActive; }).forEach(function (acc) {
+      quickRows.push(stmtRow("Current " + acc.name + " Balance", Acc.formatPaise(ledger.balances[acc.id] || 0, s)));
+    });
+    quickRows.push(stmtRow("Total Available Balance", Acc.formatPaise(ledger.totalAvailablePaise, s), true));
+    $("quickTotalsList").innerHTML = quickRows.join("");
+
+    var catList = Object.keys(catAgg).map(function (k) { return catAgg[k]; })
+      .sort(function (a, b) { return b.totalPaise - a.totalPaise; });
+    $("reportCategoryBody").innerHTML = catList.length
+      ? catList.map(function (c) {
+          return '<tr><td>' + esc(c.name) + '</td><td>' + esc(c.kind) + '</td><td class="num">' + c.count + '</td><td class="num"><strong>' + Acc.formatPaise(c.totalPaise, s) + '</strong></td></tr>';
         }).join("")
-      : '<tr><td colspan="3" class="empty-state">No approved expenses in this range.</td></tr>';
+      : '<tr><td colspan="4" class="empty-state">No income/expense entries in this range.</td></tr>';
+
+    // Monthly Comparison across all non-reversed income/expense
+    var monthly = {};
+    ledger.rows.forEach(function (tx) {
+      if (tx.isReversed || (tx.type !== "income" && tx.type !== "expense")) return;
+      var m = (tx.date || "").slice(0, 7);
+      if (!m) return;
+      if (!monthly[m]) monthly[m] = { month: m, inc: 0, exp: 0 };
+      if (tx.type === "income") monthly[m].inc += tx.amountPaise;
+      else monthly[m].exp += tx.amountPaise;
+    });
+    var months = Object.keys(monthly).sort().reverse();
+    $("reportMonthlyBody").innerHTML = months.length
+      ? months.map(function (m) {
+          var row = monthly[m];
+          var net = row.inc - row.exp;
+          return '<tr><td>' + esc(m) + '</td>' +
+            '<td class="num income-text">' + Acc.formatPaise(row.inc, s) + '</td>' +
+            '<td class="num expense-text">' + Acc.formatPaise(row.exp, s) + '</td>' +
+            '<td class="num"><strong>' + Acc.formatPaise(net, s) + '</strong></td></tr>';
+        }).join("")
+      : '<tr><td colspan="4" class="empty-state">No monthly data yet.</td></tr>';
   }
 
   function stmtRow(label, val, isTotal) {
     return '<div class="statement-row' + (isTotal ? " total" : "") + '"><span>' + esc(label) + '</span><span class="serif-num">' + esc(val) + '</span></div>';
   }
 
-  /* ---------------- Accounting Rules & Settings ---------------- */
+  /* ---------------- Accounting Rules & Audit ---------------- */
 
-  function renderRules() {
-    var s = appState.settings;
-    $("ruleApprovalThreshold").value = s.approvalThreshold;
-    $("ruleReceiptThreshold").value = s.receiptThreshold;
-    $("ruleFundLimit").value = s.fundLimit;
-  }
-
-  function handleRulesSubmit(e) {
-    e.preventDefault();
-    appState.settings.approvalThreshold = Math.max(0, parseFloat($("ruleApprovalThreshold").value) || 0);
-    appState.settings.receiptThreshold = Math.max(0, parseFloat($("ruleReceiptThreshold").value) || 0);
-    appState.settings.fundLimit = Math.max(0, parseFloat($("ruleFundLimit").value) || 0);
-    persistAndRender();
-    showToast("Rules saved.");
-  }
-
-  function renderSettings() {
-    var s = appState.settings;
-    $("setBusinessName").value = s.businessName;
-    $("setOwnerName").value = s.ownerName;
-    $("setCurrency").value = s.currencyCode + "|" + s.currencySymbol;
-    $("setApprovalThreshold").value = s.approvalThreshold;
-    $("setOpeningCash").value = s.openingCash;
-    $("setOpeningSlice").value = s.openingSlice;
-    $("setFundLimit").value = s.fundLimit;
-
-    $("categoriesTableBody").innerHTML = appState.categories.map(function (c) {
-      return '<tr><td><strong>' + esc(c.name) + '</strong></td>' +
-        '<td class="actions-col"><button class="action-chip danger" data-remove-cat="' + esc(c.id) + '">Remove</button></td></tr>';
+  function renderAuditTrail() {
+    var el = $("auditEventsList");
+    var events = appState.auditEvents.slice().reverse().slice(0, 25);
+    if (!events.length) {
+      el.innerHTML = '<div class="empty-state">No audit events recorded yet.</div>';
+      return;
+    }
+    el.innerHTML = events.map(function (ev) {
+      return '<div class="tx-row-card">' +
+        '<div>' +
+          '<div class="tx-row-title">' + esc(ev.eventType) + '</div>' +
+          '<div class="tx-row-sub">' + esc(ev.reason || "—") + '</div>' +
+        '</div>' +
+        '<div class="tx-row-right">' +
+          '<span class="badge badge-neutral">' + esc(ev.actor) + '</span>' +
+          '<span class="tx-row-sub">' + esc((ev.createdAt || "").slice(0, 16).replace("T", " ")) + '</span>' +
+        '</div>' +
+      '</div>';
     }).join("");
   }
 
-  function handleSettingsSubmit(e) {
-    e.preventDefault();
-    var curr = $("setCurrency").value.split("|");
-    appState.settings.businessName = $("setBusinessName").value.trim() || "Business cashbook";
-    appState.settings.ownerName = $("setOwnerName").value.trim() || "Sadham G";
-    appState.settings.currencyCode = curr[0] || "INR";
-    appState.settings.currencySymbol = curr[1] || "₹";
-    appState.settings.approvalThreshold = Math.max(0, parseFloat($("setApprovalThreshold").value) || 0);
-    appState.settings.openingCash = Math.max(0, parseFloat($("setOpeningCash").value) || 0);
-    appState.settings.openingSlice = Math.max(0, parseFloat($("setOpeningSlice").value) || 0);
-    appState.settings.fundLimit = Math.max(0, parseFloat($("setFundLimit").value) || 0);
-    persistAndRender();
-    showToast("Settings saved.");
+  /* ---------------- Settings (Owner Only for Mutations) ---------------- */
+
+  function renderSettings() {
+    var owner = isOwner();
+    $("staffSettingsNotice").hidden = owner;
+
+    var ledger = Acc.computeLedger(appState);
+    var s = appState.settings;
+    $("openDate").value = $("openDate").value || State.todayIST();
+
+    $("accountsTableBody").innerHTML = appState.accounts.map(function (acc) {
+      var bal = ledger.balances[acc.id] || 0;
+      return '<tr>' +
+        '<td><strong>' + esc(acc.name) + '</strong></td>' +
+        '<td>' + esc(acc.type) + '</td>' +
+        '<td><input type="checkbox" data-toggle-overdraft="' + esc(acc.id) + '"' + (acc.allowNegative ? ' checked' : '') + (!owner ? ' disabled' : '') + ' /></td>' +
+        '<td class="num serif-num">' + Acc.formatPaise(bal, s) + '</td>' +
+      '</tr>';
+    }).join("");
+
+    $("categoriesTableBody").innerHTML = appState.categories.map(function (c) {
+      return '<tr>' +
+        '<td><strong>' + esc(c.name) + '</strong></td>' +
+        '<td>' + esc(c.kind) + '</td>' +
+        '<td class="actions-col">' +
+          (owner ? '<button class="action-chip danger" data-remove-cat="' + esc(c.id) + '">Remove</button>' : '—') +
+        '</td>' +
+      '</tr>';
+    }).join("");
+
+    $("setBusinessName").value = s.businessName;
+    $("setOwnerName").value = s.ownerName;
+    $("setCurrency").value = s.currencyCode + "|" + s.currencySymbol;
+    $("setReceiptThreshold").value = (Number(s.receiptThresholdPaise) || 0) / 100;
+
+    // Disable owner-only forms for Staff
+    ["openingBalanceForm", "addAccountForm", "addCategoryForm", "settingsForm"].forEach(function (fid) {
+      var form = $(fid);
+      Array.prototype.forEach.call(form.elements, function (el) {
+        el.disabled = !owner;
+      });
+    });
+    $("loadSampleDataBtn").disabled = !owner;
+    $("clearAllDataBtn").disabled = !owner;
   }
 
-  function handleAddCategory(e) {
-    e.preventDefault();
-    var name = $("newCatName").value.trim();
-    if (!name) return;
-    appState.categories.push({ id: "cat_" + Date.now(), name: name });
-    $("newCatName").value = "";
-    populateCategorySelects();
-    persistAndRender();
-    showToast("Added category " + name + ".");
-  }
-
-  /* ---------------- Detail & Review Modal ---------------- */
+  /* ---------------- Detail & Reversal Modal ---------------- */
 
   function openDetailModal(txId) {
-    var tx = appState.transactions.find(function (t) { return t.id === txId; });
+    var ledger = Acc.computeLedger(appState);
+    var tx = ledger.rows.find(function (t) { return t.id === txId; });
     if (!tx) return;
     var s = appState.settings;
-    var cat = Acc.getCategory(appState, tx.categoryId);
-
-    var receiptHtml = tx.receiptData && tx.receiptData.indexOf("data:image") === 0
-      ? '<img src="' + tx.receiptData + '" alt="Receipt" class="receipt-preview-img" />'
-      : (tx.receiptName ? '<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Receipt: ' + esc(tx.receiptName) + '</div>' : '<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">No receipt attached</div>');
-
-    var rejectHtml = tx.status === "Rejected" && tx.rejectionReason
-      ? '<div class="alert alert-danger" style="margin-top:10px"><span><strong>Reason:</strong> ' + esc(tx.rejectionReason) + '</span></div>'
-      : '';
+    var cat = tx.categoryId ? Acc.getCategory(appState, tx.categoryId) : null;
 
     $("detailModalBody").innerHTML =
       '<div class="detail-grid">' +
-        '<div><div class="stat-label">Status</div><div>' + renderStatusBadge(tx.status) + '</div></div>' +
-        '<div><div class="stat-label">Amount</div><div class="serif-num" style="font-size:18px">' + Acc.formatMoney(tx.amount, s) + '</div></div>' +
-        '<div><div class="stat-label">Account</div><div><strong>' + esc(tx.channel || "Cash") + '</strong></div></div>' +
+        '<div><div class="stat-label">Type</div><div><strong>' + esc(tx.type.replace("_", " ")) + '</strong>' + (tx.isReversed ? ' <span class="badge badge-warn">Reversed</span>' : '') + '</div></div>' +
+        '<div><div class="stat-label">Amount</div><div class="serif-num" style="font-size:18px">' + Acc.formatPaise(tx.amountPaise, s) + '</div></div>' +
+        '<div><div class="stat-label">Account(s)</div><div><strong>' + esc(Acc.formatAccountNames(tx, appState)) + '</strong></div></div>' +
         '<div><div class="stat-label">Date</div><div><strong>' + esc(tx.date) + '</strong></div></div>' +
-        '<div><div class="stat-label">Category</div><div><strong>' + esc(tx.type === "cash_in" ? "Income" : (cat ? cat.name : "Other")) + '</strong></div></div>' +
-        '<div><div class="stat-label">Staff</div><div><strong>' + esc(tx.person) + '</strong></div></div>' +
+        '<div><div class="stat-label">Category</div><div><strong>' + esc(cat ? cat.name : "—") + '</strong></div></div>' +
+        '<div><div class="stat-label">Created by</div><div><strong>' + esc(tx.createdBy || "—") + '</strong></div></div>' +
       '</div>' +
-      '<div><div class="stat-label">Purpose</div><div>' + esc(tx.purpose) + '</div>' + receiptHtml + rejectHtml + '</div>';
+      '<div><div class="stat-label">Description</div><div>' + esc(tx.description) + '</div></div>' +
+      (tx.counterparty ? '<div style="margin-top:8px"><div class="stat-label">Counterparty</div><div>' + esc(tx.counterparty) + '</div></div>' : '') +
+      (tx.reference ? '<div style="margin-top:8px"><div class="stat-label">Reference</div><div>' + esc(tx.reference) + '</div></div>' : '') +
+      (tx.notes ? '<div style="margin-top:8px"><div class="stat-label">Notes</div><div>' + esc(tx.notes) + '</div></div>' : '');
 
     var bar = $("detailReviewBar");
-    if (tx.status === "Pending") {
+    var canReverse = isOwner() && tx.type !== "reversal" && !tx.isReversed;
+    if (canReverse) {
       bar.hidden = false;
       bar.innerHTML =
-        '<input type="text" id="modalRejectReason" placeholder="Reason for rejection (if rejecting)..." />' +
+        '<input type="text" id="modalReverseReason" placeholder="Reason for reversing this entry (required)..." />' +
         '<div class="review-btn-row">' +
-          '<button type="button" class="btn btn-danger btn-sm" data-modal-reject="' + esc(tx.id) + '">Reject</button>' +
-          '<button type="button" class="btn btn-accent btn-sm" data-modal-approve="' + esc(tx.id) + '">Approve</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-reverse-tx="' + esc(tx.id) + '">Reverse Entry</button>' +
         '</div>';
     } else {
       bar.hidden = true;
@@ -524,32 +627,44 @@
 
   function renderCurrentView() {
     if (currentView === "dashboard") renderDashboard();
-    else if (currentView === "add-transaction") refreshEntryFeedback();
+    else if (currentView === "add-transaction") refreshAddFeedback();
     else if (currentView === "transactions") renderTransactionsTable();
     else if (currentView === "reports") renderReports();
-    else if (currentView === "accounting-rules") renderRules();
+    else if (currentView === "accounting-rules") renderAuditTrail();
     else if (currentView === "settings") renderSettings();
   }
 
   function renderAll() {
     renderChrome();
+    populateAccountAndCategorySelects();
     renderCurrentView();
   }
 
-  /* ---------------- Events ---------------- */
+  /* ---------------- CSV Export (Exact PDF Columns) ---------------- */
 
-  function exportAllCsv() {
-    var summary = Acc.computeSummary(appState);
+  function exportCsvRows(filename, rows) {
+    var s = appState.settings;
     Acc.downloadCsv(
-      "petty_cash_export.csv",
-      ["Date", "Account", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Running Total", "Rejection Reason"],
-      summary.rows.slice().reverse().map(function (tx) {
-        var cat = Acc.getCategory(appState, tx.categoryId);
-        return [tx.date, tx.channel, tx.type, tx.purpose, cat ? cat.name : "Income", tx.person, tx.status, tx.delta, tx.runningBalance, tx.rejectionReason || ""];
+      filename,
+      ["date", "type", "amount", "account(s)", "category", "description", "reference", "created by"],
+      rows.map(function (tx) {
+        var cat = tx.categoryId ? Acc.getCategory(appState, tx.categoryId) : null;
+        return [
+          tx.date,
+          tx.type,
+          (tx.amountPaise / 100).toFixed(2) + " " + s.currencyCode,
+          Acc.formatAccountNames(tx, appState),
+          cat ? cat.name : "",
+          tx.description,
+          tx.reference || "",
+          tx.createdBy || ""
+        ];
       })
     );
     showToast("Exported CSV.");
   }
+
+  /* ---------------- Events ---------------- */
 
   function bindEvents() {
     $("signInForm").addEventListener("submit", function (e) {
@@ -569,9 +684,11 @@
       syncAuthVisibility();
     });
 
-    $("topExportBtn").addEventListener("click", exportAllCsv);
+    $("topExportBtn").addEventListener("click", function () {
+      exportCsvRows("daily_wallet_ledger.csv", Acc.computeLedger(appState).rows.slice().reverse());
+    });
 
-    document.querySelectorAll("[data-view]").forEach(function (btn) {
+    document.querySelectorAll(".tab-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         navigateTo(btn.getAttribute("data-view"));
       });
@@ -584,70 +701,60 @@
         return;
       }
 
+      var presetBtn = e.target.closest("[data-report-preset]");
+      if (presetBtn) {
+        applyReportPreset(presetBtn.getAttribute("data-report-preset"));
+        renderReports();
+        return;
+      }
+
       var detailBtn = e.target.closest("[data-view-detail]");
       if (detailBtn) {
         openDetailModal(detailBtn.getAttribute("data-view-detail"));
         return;
       }
 
-      var approveBtn = e.target.closest("[data-modal-approve]");
-      if (approveBtn) {
-        var txA = appState.transactions.find(function (t) { return t.id === approveBtn.getAttribute("data-modal-approve"); });
-        if (txA) {
-          txA.status = "Approved";
-          txA.rejectionReason = "";
-          $("detailModal").hidden = true;
-          persistAndRender();
-          showToast("Approved.");
-        }
-        return;
-      }
-
-      var rejectBtn = e.target.closest("[data-modal-reject]");
-      if (rejectBtn) {
-        var reason = ($("modalRejectReason") ? $("modalRejectReason").value : "").trim();
-        if (!reason) {
-          showToast("Please enter a rejection reason.", "error");
-          if ($("modalRejectReason")) $("modalRejectReason").focus();
+      var revBtn = e.target.closest("[data-reverse-tx]");
+      if (revBtn) {
+        if (!isOwner()) {
+          showToast("Only Owner can reverse transactions.", "error");
           return;
         }
-        var txR = appState.transactions.find(function (t) { return t.id === rejectBtn.getAttribute("data-modal-reject"); });
-        if (txR) {
-          txR.status = "Rejected";
-          txR.rejectionReason = reason;
-          $("detailModal").hidden = true;
-          persistAndRender();
-          showToast("Rejected.", "warn");
+        var reason = ($("modalReverseReason") ? $("modalReverseReason").value : "").trim();
+        if (!reason) {
+          showToast("Please enter a reversal reason.", "error");
+          if ($("modalReverseReason")) $("modalReverseReason").focus();
+          return;
         }
+        var orig = appState.transactions.find(function (t) { return t.id === revBtn.getAttribute("data-reverse-tx"); });
+        if (!orig) return;
+        if (!confirm("Reverse this " + orig.type + " entry (" + Acc.formatPaise(orig.amountPaise, appState.settings) + ")?")) return;
+
+        var revEntry = Acc.createReversalEntry(orig, reason, currentActor());
+        appState.transactions.push(revEntry);
+        logAudit("reversal", "Reversed " + orig.id + ": " + reason, revEntry.id);
+        $("detailModal").hidden = true;
+        persistAndRender();
+        showToast("Entry reversed. Original remains visible in history.", "warn");
         return;
       }
 
-      var editBtn = e.target.closest("[data-edit-tx]");
-      if (editBtn) {
-        startEditTransaction(editBtn.getAttribute("data-edit-tx"));
+      if (e.target && e.target.id === "prevPageBtn") {
+        if (txPage > 1) { txPage -= 1; renderTransactionsTable(); }
         return;
       }
-
-      var delBtn = e.target.closest("[data-delete-tx]");
-      if (delBtn) {
-        var id = delBtn.getAttribute("data-delete-tx");
-        if (confirm("Delete this transaction?")) {
-          appState.transactions = appState.transactions.filter(function (t) { return t.id !== id; });
-          persistAndRender();
-          showToast("Deleted.", "warn");
-        }
+      if (e.target && e.target.id === "nextPageBtn") {
+        txPage += 1;
+        renderTransactionsTable();
         return;
       }
 
       var removeCatBtn = e.target.closest("[data-remove-cat]");
       if (removeCatBtn) {
-        if (appState.categories.length <= 1) {
-          showToast("Keep at least one category.", "error");
-          return;
-        }
+        if (!isOwner()) { showToast("Only Owner can manage categories.", "error"); return; }
         var cid = removeCatBtn.getAttribute("data-remove-cat");
         appState.categories = appState.categories.filter(function (c) { return c.id !== cid; });
-        populateCategorySelects();
+        logAudit("category_removed", cid);
         persistAndRender();
         showToast("Category removed.");
         return;
@@ -659,94 +766,138 @@
       }
     });
 
-    document.querySelectorAll('input[name="txType"]').forEach(function (radio) {
-      radio.addEventListener("change", function () {
-        syncFormType();
-        refreshEntryFeedback();
-      });
-    });
-
-    ["txChannel", "txAmount", "txCategory", "txDescription"].forEach(function (id) {
-      $(id).addEventListener("input", refreshEntryFeedback);
-      $(id).addEventListener("change", refreshEntryFeedback);
-    });
-
-    $("txReceipt").addEventListener("change", function (e) {
-      var file = e.target.files && e.target.files[0];
-      if (!file) return;
-      pendingReceipt = { name: file.name, data: "" };
-      if (file.type && file.type.indexOf("image/") === 0 && file.size <= 500000) {
-        var reader = new FileReader();
-        reader.onload = function () {
-          pendingReceipt.data = reader.result || "";
-          updateReceiptUi();
-          refreshEntryFeedback();
-        };
-        reader.readAsDataURL(file);
-      } else {
-        updateReceiptUi();
-        refreshEntryFeedback();
+    document.body.addEventListener("change", function (e) {
+      var overdraftId = e.target && e.target.getAttribute("data-toggle-overdraft");
+      if (overdraftId) {
+        if (!isOwner()) return;
+        var acc = Acc.getAccount(appState, overdraftId);
+        if (acc) {
+          acc.allowNegative = e.target.checked;
+          logAudit("account_overdraft_toggle", acc.name + " allowNegative=" + acc.allowNegative);
+          persistAndRender();
+          showToast(acc.name + " overdraft " + (acc.allowNegative ? "enabled" : "disabled") + ".");
+        }
       }
     });
 
-    $("clearReceiptBtn").addEventListener("click", function () {
-      pendingReceipt = { name: "", data: "" };
-      $("txReceipt").value = "";
-      updateReceiptUi();
-      refreshEntryFeedback();
+    document.querySelectorAll('input[name="txType"]').forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        syncAddCategoryDropdown();
+        refreshAddFeedback();
+      });
     });
 
-    $("resetTxFormBtn").addEventListener("click", function () { prepareNewForm("expense"); });
+    ["txAmount", "txFromAccount", "txToAccount", "txCategory", "txDescription", "txReference"].forEach(function (id) {
+      $(id).addEventListener("input", refreshAddFeedback);
+      $(id).addEventListener("change", refreshAddFeedback);
+    });
+
+    $("resetTxFormBtn").addEventListener("click", prepareAddForm);
     $("transactionForm").addEventListener("submit", handleTransactionSubmit);
 
-    ["txSearchInput", "txChannelFilter", "txTypeFilter", "txCategoryFilter", "txStatusFilter"].forEach(function (id) {
-      $(id).addEventListener("input", renderTransactionsTable);
-      $(id).addEventListener("change", renderTransactionsTable);
+    ["txSearchInput", "txStartFilter", "txEndFilter", "txAccountFilter", "txTypeFilter", "txCategoryFilter"].forEach(function (id) {
+      $(id).addEventListener("input", function () { txPage = 1; renderTransactionsTable(); });
+      $(id).addEventListener("change", function () { txPage = 1; renderTransactionsTable(); });
     });
 
     $("exportLedgerCsvBtn").addEventListener("click", function () {
-      var rows = getFilteredRows();
-      Acc.downloadCsv(
-        "petty_cash_transactions.csv",
-        ["Date", "Account", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Running Total", "Rejection Reason"],
-        rows.map(function (tx) {
-          var cat = Acc.getCategory(appState, tx.categoryId);
-          return [tx.date, tx.channel, tx.type, tx.purpose, cat ? cat.name : "Income", tx.person, tx.status, tx.delta, tx.runningBalance, tx.rejectionReason || ""];
-        })
-      );
-      showToast("Exported CSV.");
+      exportCsvRows("daily_wallet_filtered.csv", getFilteredRows());
     });
 
     $("exportReportCsvBtn").addEventListener("click", function () {
-      var periodTx = Acc.sortChronological(getReportTransactions()).reverse();
-      Acc.downloadCsv(
-        "petty_cash_report.csv",
-        ["Date", "Account", "Type", "Purpose", "Category", "Staff", "Status", "Amount", "Rejection Reason"],
-        periodTx.map(function (tx) {
-          var cat = Acc.getCategory(appState, tx.categoryId);
-          return [tx.date, tx.channel, tx.type, tx.purpose, cat ? cat.name : "Income", tx.person, tx.status, tx.amount, tx.rejectionReason || ""];
-        })
-      );
-      showToast("Exported report CSV.");
+      exportCsvRows("daily_wallet_report.csv", getReportRows());
     });
 
-    $("applyReportRangeBtn").addEventListener("click", renderReports);
+    ["reportStartDate", "reportEndDate", "reportOnlyExpenses"].forEach(function (id) {
+      $(id).addEventListener("change", function () {
+        if (id !== "reportOnlyExpenses") applyReportPreset("custom");
+        renderReports();
+      });
+    });
     $("printReportBtn").addEventListener("click", function () { window.print(); });
-    $("rulesForm").addEventListener("submit", handleRulesSubmit);
-    $("settingsForm").addEventListener("submit", handleSettingsSubmit);
-    $("addCategoryForm").addEventListener("submit", handleAddCategory);
+
+    $("openingBalanceForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!isOwner()) { showToast("Only Owner can post opening balances.", "error"); return; }
+      var draft = {
+        type: "opening_balance",
+        amountPaise: Acc.toPaise($("openAmount").value),
+        fromAccountId: null,
+        toAccountId: $("openAccount").value,
+        categoryId: null,
+        date: $("openDate").value,
+        description: $("openNotes").value.trim() || "Owner-confirmed opening balance",
+        counterparty: "",
+        reference: "OPENING",
+        notes: $("openNotes").value.trim()
+      };
+      var res = Acc.validateTransaction(draft, appState);
+      if (res.errors.length) { showToast(res.errors[0], "error"); return; }
+      var entry = Object.assign({}, draft, {
+        id: "tx_open_" + Date.now(),
+        reversalOfId: null,
+        createdBy: currentActor(),
+        createdAt: new Date().toISOString()
+      });
+      appState.transactions.push(entry);
+      logAudit("opening_balance", draft.description + " (" + Acc.formatPaise(draft.amountPaise, appState.settings) + ")", entry.id);
+      $("openAmount").value = "";
+      $("openNotes").value = "";
+      persistAndRender();
+      showToast("Opening balance posted to ledger.");
+    });
+
+    $("addAccountForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!isOwner()) return;
+      var name = $("newAccName").value.trim();
+      var type = $("newAccType").value;
+      if (!name) return;
+      appState.accounts.push({ id: "acc_" + Date.now(), name: name, type: type, isActive: true, allowNegative: false });
+      logAudit("account_added", name + " (" + type + ")");
+      $("newAccName").value = "";
+      persistAndRender();
+      showToast("Added account " + name + ".");
+    });
+
+    $("addCategoryForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!isOwner()) return;
+      var name = $("newCatName").value.trim();
+      var kind = $("newCatKind").value;
+      if (!name) return;
+      appState.categories.push({ id: "cat_" + Date.now(), name: name, kind: kind, isActive: true });
+      logAudit("category_added", name + " (" + kind + ")");
+      $("newCatName").value = "";
+      persistAndRender();
+      showToast("Added category " + name + ".");
+    });
+
+    $("settingsForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!isOwner()) return;
+      var curr = $("setCurrency").value.split("|");
+      appState.settings.businessName = $("setBusinessName").value.trim() || "Business cashbook";
+      appState.settings.ownerName = $("setOwnerName").value.trim() || "Sadham G";
+      appState.settings.currencyCode = curr[0] || "INR";
+      appState.settings.currencySymbol = curr[1] || "₹";
+      appState.settings.receiptThresholdPaise = Acc.toPaise($("setReceiptThreshold").value);
+      logAudit("settings_updated", appState.settings.businessName);
+      persistAndRender();
+      showToast("Settings saved.");
+    });
 
     $("exportBackupBtn").addEventListener("click", function () {
       var blob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = "cashbook_backup_" + new Date().toISOString().slice(0, 10) + ".json";
+      a.download = "dailywallet_backup_" + State.todayIST() + ".json";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast("Downloaded backup.");
+      showToast("Downloaded JSON backup.");
     });
 
     $("importBackupInput").addEventListener("change", function (e) {
@@ -758,7 +909,6 @@
           var parsed = JSON.parse(reader.result);
           if (!parsed || !parsed.settings || !Array.isArray(parsed.transactions)) throw new Error("Invalid");
           appState = parsed;
-          populateCategorySelects();
           persistAndRender();
           showToast("Backup restored.");
         } catch (err) {
@@ -770,18 +920,18 @@
     });
 
     $("loadSampleDataBtn").addEventListener("click", function () {
-      if (confirm("Load demo data?")) {
+      if (!isOwner()) return;
+      if (confirm("Load PDF sample workflow data (₹14,200 opening Cash + sample entries)?")) {
         appState = State.createSampleState();
-        populateCategorySelects();
         persistAndRender();
         showToast("Demo data loaded.");
       }
     });
 
     $("clearAllDataBtn").addEventListener("click", function () {
+      if (!isOwner()) return;
       if (confirm("Reset everything back to zero?")) {
         appState = State.createZeroState();
-        populateCategorySelects();
         persistAndRender();
         showToast("Reset to zero.", "warn");
       }
@@ -789,9 +939,8 @@
   }
 
   function init() {
-    populateCategorySelects();
     bindEvents();
-    prepareNewForm("expense");
+    prepareAddForm();
     syncAuthVisibility();
   }
 

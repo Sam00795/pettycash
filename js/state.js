@@ -1,13 +1,21 @@
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "cashbook_v1_data";
-  var SESSION_KEY = "cashbook_v1_session";
+  var STORAGE_KEY = "dailywallet_ledger_v1";
+  var SESSION_KEY = "dailywallet_session_v1";
 
-  function isoDaysAgo(daysAgo) {
-    var d = new Date();
-    d.setDate(d.getDate() - daysAgo);
-    return d.toISOString().slice(0, 10);
+  function todayIST() {
+    // Asia/Kolkata local YYYY-MM-DD
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).format(new Date());
+    } catch (e) {
+      return new Date().toISOString().slice(0, 10);
+    }
   }
 
   function createZeroState() {
@@ -17,93 +25,123 @@
         ownerName: "Sadham G",
         currencyCode: "INR",
         currencySymbol: "₹",
-        openingCash: 0,
-        openingSlice: 0,
-        fundLimit: 0,
-        approvalThreshold: 0,
-        receiptThreshold: 0
+        receiptThresholdPaise: 50000
       },
-      categories: [
-        { id: "cat_office", name: "Office Supplies" },
-        { id: "cat_travel", name: "Local Travel" },
-        { id: "cat_meals", name: "Tea & Snacks" },
-        { id: "cat_courier", name: "Courier & Postage" },
-        { id: "cat_repairs", name: "Repairs & Maintenance" },
-        { id: "cat_other", name: "Other" }
+      accounts: [
+        { id: "acc_cash", name: "Cash", type: "cash", isActive: true, allowNegative: false },
+        { id: "acc_slice", name: "Slice", type: "bank", isActive: true, allowNegative: false }
       ],
-      transactions: []
+      categories: [
+        // Income
+        { id: "cat_inc_order", name: "Order collection", kind: "income", isActive: true },
+        { id: "cat_inc_razorpay", name: "Razorpay settlement", kind: "income", isActive: true },
+        { id: "cat_inc_other", name: "Other income", kind: "income", isActive: true },
+        // Expenses
+        { id: "cat_exp_gemini", name: "Gemini / Frames", kind: "expense", isActive: true },
+        { id: "cat_exp_books", name: "Books / Printing", kind: "expense", isActive: true },
+        { id: "cat_exp_courier", name: "Courier / India Post", kind: "expense", isActive: true },
+        { id: "cat_exp_travel", name: "Transport / Travel", kind: "expense", isActive: true },
+        { id: "cat_exp_petrol", name: "Petrol", kind: "expense", isActive: true },
+        { id: "cat_exp_office", name: "Office / DIY props", kind: "expense", isActive: true },
+        { id: "cat_exp_rnd", name: "R&D / 3D printing", kind: "expense", isActive: true },
+        { id: "cat_exp_food", name: "Food / Tea", kind: "expense", isActive: true },
+        { id: "cat_exp_elec", name: "Electrical / Maintenance", kind: "expense", isActive: true },
+        { id: "cat_exp_ads", name: "Advertising / Marketing", kind: "expense", isActive: true },
+        { id: "cat_exp_sw", name: "Software / Subscriptions", kind: "expense", isActive: true },
+        { id: "cat_exp_ro", name: "RO / Equipment", kind: "expense", isActive: true },
+        { id: "cat_exp_other", name: "Other expense", kind: "expense", isActive: true }
+      ],
+      transactions: [],
+      auditEvents: []
     };
   }
 
   function createSampleState() {
-    return {
-      settings: {
-        businessName: "Business cashbook",
-        ownerName: "Sadham G",
-        currencyCode: "INR",
-        currencySymbol: "₹",
-        openingCash: 10000,
-        openingSlice: 5000,
-        fundLimit: 25000,
-        approvalThreshold: 2000,
-        receiptThreshold: 500
+    var s = createZeroState();
+    var today = todayIST();
+    s.transactions = [
+      {
+        id: "tx_open_cash",
+        type: "opening_balance",
+        amountPaise: 1420000, // ₹14,200
+        categoryId: null,
+        fromAccountId: null,
+        toAccountId: "acc_cash",
+        description: "Owner-confirmed opening Cash balance",
+        counterparty: "",
+        reference: "OPEN-1",
+        date: "2026-12-01",
+        notes: "Ledger start",
+        reversalOfId: null,
+        createdBy: "Sadham G",
+        createdAt: "2026-12-01T09:00:00+05:30"
       },
-      categories: [
-        { id: "cat_office", name: "Office Supplies" },
-        { id: "cat_travel", name: "Local Travel" },
-        { id: "cat_meals", name: "Tea & Snacks" },
-        { id: "cat_courier", name: "Courier & Postage" },
-        { id: "cat_repairs", name: "Repairs & Maintenance" },
-        { id: "cat_other", name: "Other" }
-      ],
-      transactions: [
-        {
-          id: "tx_101",
-          date: isoDaysAgo(0),
-          type: "cash_in",
-          channel: "Cash",
-          person: "Sadham G",
-          categoryId: "",
-          amount: 5000,
-          purpose: "Morning cash box top-up",
-          receiptName: "",
-          receiptData: "",
-          status: "Approved",
-          rejectionReason: "",
-          createdAt: isoDaysAgo(0) + "T09:00:00Z"
-        },
-        {
-          id: "tx_102",
-          date: isoDaysAgo(0),
-          type: "expense",
-          channel: "Slice",
-          person: "Sadham G",
-          categoryId: "cat_office",
-          amount: 1250,
-          purpose: "Printer paper and pens",
-          receiptName: "stationery_bill.jpg",
-          receiptData: "",
-          status: "Approved",
-          rejectionReason: "",
-          createdAt: isoDaysAgo(0) + "T11:30:00Z"
-        },
-        {
-          id: "tx_103",
-          date: isoDaysAgo(2),
-          type: "expense",
-          channel: "Cash",
-          person: "Arjun",
-          categoryId: "cat_meals",
-          amount: 420,
-          purpose: "Evening tea & snacks",
-          receiptName: "",
-          receiptData: "",
-          status: "Approved",
-          rejectionReason: "",
-          createdAt: isoDaysAgo(2) + "T17:15:00Z"
-        }
-      ]
-    };
+      {
+        id: "tx_demo_1",
+        type: "income",
+        amountPaise: 69900, // ₹699
+        categoryId: "cat_inc_order",
+        fromAccountId: null,
+        toAccountId: "acc_slice",
+        description: "699 added for order",
+        counterparty: "Customer",
+        reference: "ORD-101",
+        date: today,
+        notes: "",
+        reversalOfId: null,
+        createdBy: "Sadham G",
+        createdAt: today + "T10:15:00+05:30"
+      },
+      {
+        id: "tx_demo_2",
+        type: "expense",
+        amountPaise: 50000, // ₹500
+        categoryId: "cat_exp_gemini",
+        fromAccountId: "acc_cash",
+        toAccountId: null,
+        description: "Gemini frames – restock",
+        counterparty: "Vendor",
+        reference: "",
+        date: today,
+        notes: "",
+        reversalOfId: null,
+        createdBy: "Sadham G",
+        createdAt: today + "T11:30:00+05:30"
+      },
+      {
+        id: "tx_demo_3",
+        type: "expense",
+        amountPaise: 53000, // ₹530
+        categoryId: "cat_exp_courier",
+        fromAccountId: "acc_cash",
+        toAccountId: null,
+        description: "Professional Couriers – 4 orders",
+        counterparty: "Professional Couriers",
+        reference: "4 orders",
+        date: today,
+        notes: "4 orders",
+        reversalOfId: null,
+        createdBy: "Sadham G",
+        createdAt: today + "T14:00:00+05:30"
+      },
+      {
+        id: "tx_demo_4",
+        type: "transfer",
+        amountPaise: 100000, // ₹1,000
+        categoryId: null,
+        fromAccountId: "acc_cash",
+        toAccountId: "acc_slice",
+        description: "1000 transferred from Cash to Slice",
+        counterparty: "",
+        reference: "TRF-01",
+        date: today,
+        notes: "",
+        reversalOfId: null,
+        createdBy: "Sadham G",
+        createdAt: today + "T15:00:00+05:30"
+      }
+    ];
+    return s;
   }
 
   function loadState() {
@@ -118,8 +156,10 @@
       var def = createZeroState();
       return {
         settings: Object.assign({}, def.settings, parsed.settings || {}),
+        accounts: Array.isArray(parsed.accounts) && parsed.accounts.length ? parsed.accounts : def.accounts,
         categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : def.categories,
-        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : def.transactions
+        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        auditEvents: Array.isArray(parsed.auditEvents) ? parsed.auditEvents : []
       };
     } catch (err) {
       return createZeroState();
@@ -153,6 +193,7 @@
   }
 
   global.PettyState = {
+    todayIST: todayIST,
     createZeroState: createZeroState,
     createSampleState: createSampleState,
     loadState: loadState,
